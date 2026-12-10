@@ -15,6 +15,7 @@ import { useSearchParams } from 'react-router'
 import { Ambient, DEFAULT_SCENE, SCENE_BY_KEY, sceneLevels, type Layer, type Levels } from '../audio/ambient'
 import { liveContext } from '../audio/live'
 import { randomId } from '../lib/camera'
+import { useKeepSessionAlive } from '../lib/keepAlive'
 import { staadCancel, staadSpeak, voiceLanguageFor, type VoiceLanguage } from '../lib/voice/staadVoice'
 import { AfterSession } from '../components/AfterSession'
 import { BackdropPicker } from '../components/BackdropPicker'
@@ -103,6 +104,7 @@ export function DescentPage() {
     speakAloud: false,
   })
   const [result, setResult] = useState<{ log: SessionLog; summary: Record<string, unknown> } | null>(null)
+  useKeepSessionAlive(phase !== 'setup', 'A Sensory Descent session')
 
   // Load the client named in the link, to use their language.
   useEffect(() => {

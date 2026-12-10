@@ -23,6 +23,7 @@ import { planSeconds, stageSeconds } from '../lib/journey'
 import { recKey, useRecordings } from '../lib/recordings'
 import { openScreenWindow, screenSender, type ScreenState } from '../lib/screenChannel'
 import { randomId } from '../lib/camera'
+import { useKeepSessionAlive } from '../lib/keepAlive'
 import { staadCancel, staadSpeak, VOICE_LANGUAGES, voiceLanguageFor, type VoiceLanguage } from '../lib/voice/staadVoice'
 import { SessionLog } from '../lib/sessionLog'
 import { BREATH_FOR_STAGE, STAGE_INFO, STAGES, type Lang, type Stage } from '../lib/stages'
@@ -38,6 +39,7 @@ export function JourneyRunPage() {
   const [readAloud, setReadAloud] = useState(true)
   const [stepLang, setStepLang] = useState<VoiceLanguage>('en-IN')
   const [result, setResult] = useState<{ log: SessionLog; summary: Record<string, unknown> } | null>(null)
+  useKeepSessionAlive(phase !== 'setup', 'A Guided Journey session')
   const recs = useRecordings(journey?.client_id ?? null)
   const backdrop = useMemo(loadBackdrop, [])
 

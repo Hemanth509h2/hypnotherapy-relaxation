@@ -1,10 +1,12 @@
 import { Mic } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useSessionVisible } from '../lib/keepAlive'
 
 /** While held (or while Space is held), the nature sound dips so the therapist's
     voice is clear, including on Zoom or Meet where the two can't be mixed automatically. */
 export function HoldToDip({ onChange, className = '' }: { onChange: (held: boolean) => void; className?: string }) {
   const [held, setHeld] = useState(false)
+  const visible = useSessionVisible()
   const cb = useRef(onChange)
   cb.current = onChange
 
@@ -20,6 +22,7 @@ export function HoldToDip({ onChange, className = '' }: { onChange: (held: boole
       const el = e.target as HTMLElement
       return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable
     }
+    if (!visible) return
     const down = (e: KeyboardEvent) => {
       if (e.code === 'Space' && !typing(e)) {
         e.preventDefault()
@@ -38,7 +41,7 @@ export function HoldToDip({ onChange, className = '' }: { onChange: (held: boole
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', blur)
     }
-  }, [])
+  }, [visible])
 
   return (
     <button

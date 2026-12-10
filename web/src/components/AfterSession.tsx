@@ -1,6 +1,7 @@
 import { FileText } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useReleaseSession } from '../lib/keepAlive'
 import { DEBRIEF } from '../data/descentScripts'
 import { draftNote } from '../lib/draftNote'
 import { mmss } from '../lib/format'
@@ -31,6 +32,7 @@ export function AfterSession({
   title: string
 }) {
   const nav = useNavigate()
+  const releaseSession = useReleaseSession()
   const [after, setAfter] = useState<number | null>(null)
   const [notes, setNotes] = useState('')
   const [answers, setAnswers] = useState<Record<string, string>>({})
@@ -45,6 +47,7 @@ export function AfterSession({
       const debrief = DEBRIEF.filter((d) => answers[d.key]?.trim()).map((d) => `${d.q.en}\n${answers[d.key].trim()}`)
       const full = [notes.trim(), debrief.length ? `Debrief\n${debrief.join('\n\n')}` : ''].filter(Boolean).join('\n\n')
       await log.finish({ stressAfter: after, notes: full, summary: debrief.length ? { ...summary, debrief: answers } : summary })
+      releaseSession()
       nav(log.id ? `/sessions/${log.id}` : clientId ? `/clients/${clientId}` : '/')
     } catch (e) {
       setError((e as Error).message)

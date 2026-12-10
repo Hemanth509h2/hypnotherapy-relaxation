@@ -1,6 +1,9 @@
-import { ArrowUpRight, Headphones, Mic, PanelLeftClose, Waves } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { Link, Outlet, useLocation } from 'react-router'
+import { ArrowUpRight, Headphones, Mic, PanelLeftClose, Radio, Waves } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, matchPath, Outlet, useLocation, useRoutes, type Location } from 'react-router'
+import { KeepAliveContext, SessionVisibleContext } from '../lib/keepAlive'
+import { DescentPage } from '../pages/DescentPage'
+import { JourneyRunPage } from '../pages/JourneyRunPage'
 import { useAuth } from '../lib/auth'
 import { IconClients } from './staad/icons'
 
@@ -13,6 +16,23 @@ const NAV = [
   { href: '/journeys', label: 'Guided Journeys', Icon: () => <Headphones size={20} strokeWidth={1.6} /> },
   { href: '/studio', label: 'Recording Studio', Icon: () => <Mic size={20} strokeWidth={1.6} /> },
 ]
+
+/** Pages that run a live session. They render in their own slots so a session
+    keeps running when the therapist opens another page. */
+const SESSION_ROUTES = [
+  { path: '/descent', element: <DescentPage /> },
+  { path: '/journeys/:id/run', element: <JourneyRunPage /> },
+]
+const isSessionPath = (p: string) => SESSION_ROUTES.some((r) => matchPath(r.path, p))
+
+function SessionSlot({ location, visible }: { location: Location; visible: boolean }) {
+  const el = useRoutes(SESSION_ROUTES, location)
+  return (
+    <SessionVisibleContext.Provider value={visible}>
+      <div hidden={!visible}>{el}</div>
+    </SessionVisibleContext.Provider>
+  )
+}
 
 const COLLAPSE_KEY = 'rs-sidebar-collapsed'
 const AUTO_COLLAPSE_AT = 980
@@ -30,7 +50,34 @@ function greeting() {
 
 export function Layout() {
   const { me } = useAuth()
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
+  // Running sessions, by pathname, with what to call them in the return bar.
+  const [kept, setKept] = useState<Map<string, { loc: Location; label: string }>>(() => new Map())
+  const keep = useCallback((loc: Location, label: string) => {
+    setKept((m) => (m.get(loc.pathname)?.label === label ? m : new Map(m).set(loc.pathname, { loc, label })))
+  }, [])
+  const release = useCallback((p: string) => {
+    setKept((m) => {
+      if (!m.has(p)) return m
+      const n = new Map(m)
+      n.delete(p)
+      return n
+    })
+  }, [])
+  const keepAlive = useMemo(() => ({ keep, release }), [keep, release])
+  const onSession = isSessionPath(pathname)
+  const slots: Location[] = [...kept.values()].map((k) => k.loc)
+  if (onSession && !kept.has(pathname)) slots.push(location)
+  const away = [...kept.entries()].filter(([p]) => p !== pathname)
+
+  // Closing or reloading the tab would end a running session.
+  useEffect(() => {
+    if (!kept.size) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [kept.size])
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(COLLAPSE_KEY) === '1'
@@ -120,7 +167,23 @@ export function Layout() {
               </span>
             </Link>
           </header>
-          <Outlet />
+          {away.map(([p, k]) => (
+            <Link
+              key={p}
+              to={k.loc.pathname + k.loc.search}
+              className="mb-6 flex items-center gap-3 rounded-2xl bg-brand px-4 py-3 text-sm font-semibold text-white shadow-lg"
+            >
+              <Radio size={18} className="flex-none animate-pulse text-lime" />
+              <span className="min-w-0 flex-1">{k.label} is still running. It carries on while you look at other pages.</span>
+              <span className="flex-none rounded-full bg-lime px-3 py-1 text-xs font-extrabold text-[#0b0b0b]">Return to session</span>
+            </Link>
+          ))}
+          <KeepAliveContext.Provider value={keepAlive}>
+            {slots.map((loc) => (
+              <SessionSlot key={loc.pathname} location={loc} visible={loc.pathname === pathname} />
+            ))}
+          </KeepAliveContext.Provider>
+          {!onSession && <Outlet />}
         </div>
       </main>
     </div>
