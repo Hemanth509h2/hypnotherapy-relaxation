@@ -9,6 +9,8 @@
    The Hindi text is a first draft: a therapist fluent in Hindi should review it
    before recording. */
 import type { Lang, Stage } from '../lib/stages'
+import type { VoiceLanguage } from '../lib/voice/staadVoice'
+import { PMR_SPOKEN } from './pmrSpoken'
 
 export type BlockGroup = 'common' | 'pmr' | 'autogenic' | 'safeplace'
 
@@ -28,6 +30,8 @@ export interface BlockDef {
   /** A short silent clip for this step (web/public/videos/...). It loops on the
       client screen while the step is on; the voice or text-to-speech plays once. */
   video?: string
+  /** The step as read aloud, per voice language (for text-to-speech). */
+  spoken?: Partial<Record<VoiceLanguage, string>>
 }
 
 export interface ProtocolDef {
@@ -89,6 +93,11 @@ const PMR_BLOCKS: BlockDef[] = PMR_STEPS.map(([title, stage, en, hi], i) => ({
   cue: { en: [en], hi: [hi] },
   script: { en, hi },
   video: `/videos/pmr/step-${String(i + 1).padStart(2, '0')}.mp4`,
+  spoken: {
+    'en-IN': en,
+    'hi-IN': hi,
+    ...Object.fromEntries(Object.entries(PMR_SPOKEN).map(([code, lines]) => [code, lines![i]])),
+  },
 }))
 
 const B: BlockDef[] = [

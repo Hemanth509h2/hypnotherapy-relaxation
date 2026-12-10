@@ -57,7 +57,7 @@ export function HomeAudioPage() {
         if (!cache.has(r.id)) cache.set(r.id, await fetchAudio(`/api/recordings/${r.id}/audio`))
         blocks.push({ audio: cache.get(r.id)!, stage: BLOCKS[b.key].stage, pauseAfterS: b.pauseAfterS })
       }
-      const buf = await renderJourney({ blocks, scene: journey.plan.scene, leadInS: journey.plan.leadInS }, (msg) =>
+      const buf = await renderJourney({ blocks, scene: 'none', leadInS: journey.plan.leadInS }, (msg) =>
         setStep({ kind: 'working', msg }),
       )
       const blob = await encodeMp3(buf, (p) => setStep({ kind: 'working', msg: 'Making the MP3…', pct: p }))
@@ -124,7 +124,7 @@ export function HomeAudioPage() {
       )}
       <div className="rs-card space-y-6 p-6 sm:p-8">
         <p className="text-sm leading-relaxed text-muted">
-          The whole journey, your voice over the nature sound, is mixed into a single MP3. One ordinary file keeps playing when an iPhone screen locks, which live layered sound does not. About {mmss(planSeconds(journey.plan, lang, recs.map))}, roughly{' '}
+          The whole journey, your voice with no background sound, is made into a single MP3. One ordinary file keeps playing when an iPhone screen locks, which live layered sound does not. About {mmss(planSeconds(journey.plan, lang, recs.map))}, roughly{' '}
           {bytes(planSeconds(journey.plan, lang, recs.map) * 8000)}.
         </p>
 

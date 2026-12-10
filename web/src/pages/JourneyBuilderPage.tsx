@@ -1,7 +1,6 @@
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Headphones, Mic, Play, Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { SOUND_SCENES } from '../audio/ambient'
 import { BlockRecorder } from '../components/BlockRecorder'
 import { ClientPicker } from '../components/ClientPicker'
 import { StageMap } from '../components/StageMap'
@@ -148,14 +147,6 @@ export function JourneyBuilderPage() {
               >
                 {PROTOCOLS.map((p) => (
                   <option key={p.key} value={p.key}>{p.title}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <div className="rs-label">Nature sound under the voice</div>
-              <select className="rs-field" value={plan.scene} onChange={(e) => change({ ...plan, scene: e.target.value })}>
-                {SOUND_SCENES.map((s) => (
-                  <option key={s.key} value={s.key}>{s.label}</option>
                 ))}
               </select>
             </div>

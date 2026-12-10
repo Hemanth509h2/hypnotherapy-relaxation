@@ -85,6 +85,14 @@ export const ENGLISH_VOICES: Record<EnglishVoice, ZonosVoice> = {
 const INDIC_VOICES: Record<Exclude<VoiceLanguage, 'en-IN'>, ZonosVoice> = {
   'hi-IN': { id: 'default_f76cf78a50cf8496', language: 'hi', label: 'Ananya, Hindi' },
   'te-IN': { id: 'default_c3bb44b62cf13a5c', language: 'te', label: 'Sravya, Telugu' },
+  // No speakers of their own: Dravidian languages borrow the Telugu speaker,
+  // Indo-Aryan ones the Hindi speaker (as in voiceForCode below).
+  'ta-IN': { id: 'default_c3bb44b62cf13a5c', language: 'ta', label: 'Sravya, reading Tamil' },
+  'kn-IN': { id: 'default_c3bb44b62cf13a5c', language: 'kn', label: 'Sravya, reading Kannada' },
+  'ml-IN': { id: 'default_c3bb44b62cf13a5c', language: 'ml', label: 'Sravya, reading Malayalam' },
+  'mr-IN': { id: 'default_f76cf78a50cf8496', language: 'mr', label: 'Ananya, reading Marathi' },
+  'bn-IN': { id: 'default_f76cf78a50cf8496', language: 'bn', label: 'Ananya, reading Bengali' },
+  'gu-IN': { id: 'default_f76cf78a50cf8496', language: 'gu', label: 'Ananya, reading Gujarati' },
 }
 
 export function zonosVoiceFor(language: VoiceLanguage, english: EnglishVoice): ZonosVoice {

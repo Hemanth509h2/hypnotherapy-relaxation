@@ -37,7 +37,20 @@
 
 import { cancelZonos3, isZonos3Active, speakZonos3 } from './zonos3'
 
-export type VoiceLanguage = 'en-IN' | 'hi-IN' | 'te-IN'
+export type VoiceLanguage = 'en-IN' | 'hi-IN' | 'te-IN' | 'ta-IN' | 'kn-IN' | 'ml-IN' | 'mr-IN' | 'bn-IN' | 'gu-IN'
+
+/** Every language the voice can speak, with its name in its own script. */
+export const VOICE_LANGUAGES: { code: VoiceLanguage; label: string; english: string }[] = [
+  { code: 'en-IN', label: 'English', english: 'English' },
+  { code: 'hi-IN', label: 'हिंदी', english: 'Hindi' },
+  { code: 'te-IN', label: 'తెలుగు', english: 'Telugu' },
+  { code: 'ta-IN', label: 'தமிழ்', english: 'Tamil' },
+  { code: 'kn-IN', label: 'ಕನ್ನಡ', english: 'Kannada' },
+  { code: 'ml-IN', label: 'മലയാളം', english: 'Malayalam' },
+  { code: 'mr-IN', label: 'मराठी', english: 'Marathi' },
+  { code: 'bn-IN', label: 'বাংলা', english: 'Bengali' },
+  { code: 'gu-IN', label: 'ગુજરાતી', english: 'Gujarati' },
+]
 
 /** This app speaks in English or Hindi (see lib/stages `Lang`). Map that to the
     region-tagged voice language the matcher below expects. */
@@ -65,6 +78,12 @@ export const PRAISE_PHRASES: Record<VoiceLanguage, string[]> = {
   'en-IN': ['Very good!', 'Amazing job!', 'Well done!', 'Excellent!', 'You got it!'],
   'hi-IN': ['बहुत अच्छे!', 'शाबाश!', 'बहुत बढ़िया!'],
   'te-IN': ['చాలా బాగుంది!', 'అద్భుతం!', 'బాగా చేసావు!'],
+  'ta-IN': ['மிகவும் நன்று!', 'அருமை!', 'நன்றாகச் செய்தீர்கள்!'],
+  'kn-IN': ['ತುಂಬಾ ಚೆನ್ನಾಗಿದೆ!', 'ಅದ್ಭುತ!', 'ಚೆನ್ನಾಗಿ ಮಾಡಿದಿರಿ!'],
+  'ml-IN': ['വളരെ നല്ലത്!', 'അതിശയം!', 'നന്നായി ചെയ്തു!'],
+  'mr-IN': ['खूप छान!', 'शाब्बास!', 'उत्तम!'],
+  'bn-IN': ['খুব ভালো!', 'দারুণ!', 'চমৎকার!'],
+  'gu-IN': ['ખૂબ સરસ!', 'શાબાશ!', 'ઉત્તમ!'],
 }
 
 /** Pick a random praise line so repeated correct answers do not sound canned. */
@@ -131,6 +150,27 @@ const MATCH_CHAIN: Record<VoiceLanguage, MatchStep[]> = {
     { langPrefixes: ['en-in'], nameHints: ['india', 'indian'], onlyLangs: ['en'] },
     { langPrefixes: ['en'], nameHints: [] },
   ],
+  'ta-IN': otherIndian('ta', ['tamil', 'தமிழ்']),
+  'kn-IN': otherIndian('kn', ['kannada', 'ಕನ್ನಡ']),
+  'ml-IN': otherIndian('ml', ['malayalam', 'മലയാളം']),
+  // Marathi is written in Devanagari, so a Hindi voice is a fair fallback.
+  'mr-IN': [
+    { langPrefixes: ['mr-in', 'mr'], nameHints: ['marathi', 'मराठी'] },
+    { langPrefixes: ['hi-in', 'hi'], nameHints: ['हिन्दी', 'hindi'] },
+    { langPrefixes: ['en'], nameHints: [] },
+  ],
+  'bn-IN': otherIndian('bn', ['bengali', 'bangla', 'বাংলা']),
+  'gu-IN': otherIndian('gu', ['gujarati', 'ગુજરાતી']),
+}
+
+/** Its own voice if installed; otherwise an English voice (which cannot read the
+    script, so the console warns that no voice is installed for it). */
+function otherIndian(code: string, names: string[]): MatchStep[] {
+  return [
+    { langPrefixes: [`${code}-in`, code], nameHints: names },
+    { langPrefixes: ['en-in'], nameHints: ['india', 'indian'], onlyLangs: ['en'] },
+    { langPrefixes: ['en'], nameHints: [] },
+  ]
 }
 
 /** Resolution outcome, cached per language for the rest of the session. */
@@ -275,6 +315,12 @@ const SYMBOL_WORDS: Record<VoiceLanguage, Record<'+' | '-' | '*' | '/' | '=' | '
   'en-IN': { '+': 'plus', '-': 'minus', '*': 'times', '/': 'divided by', '=': 'equals', '%': 'percent', '&': 'and' },
   'hi-IN': { '+': 'प्लस', '-': 'माइनस', '*': 'गुणा', '/': 'भाग', '=': 'बराबर', '%': 'प्रतिशत', '&': 'और' },
   'te-IN': { '+': 'ప్లస్', '-': 'మైనస్', '*': 'గుణించు', '/': 'భాగించు', '=': 'సమానం', '%': 'శాతం', '&': 'మరియు' },
+  'ta-IN': { '+': 'கூட்டல்', '-': 'கழித்தல்', '*': 'பெருக்கல்', '/': 'வகுத்தல்', '=': 'சமம்', '%': 'சதவீதம்', '&': 'மற்றும்' },
+  'kn-IN': { '+': 'ಕೂಡಿಸು', '-': 'ಕಳೆ', '*': 'ಗುಣಿಸು', '/': 'ಭಾಗಿಸು', '=': 'ಸಮ', '%': 'ಶೇಕಡಾ', '&': 'ಮತ್ತು' },
+  'ml-IN': { '+': 'കൂട്ടൽ', '-': 'കുറയ്ക്കൽ', '*': 'ഗുണനം', '/': 'ഹരണം', '=': 'സമം', '%': 'ശതമാനം', '&': 'ഒപ്പം' },
+  'mr-IN': { '+': 'अधिक', '-': 'वजा', '*': 'गुणिले', '/': 'भागिले', '=': 'बरोबर', '%': 'टक्के', '&': 'आणि' },
+  'bn-IN': { '+': 'যোগ', '-': 'বিয়োগ', '*': 'গুণ', '/': 'ভাগ', '=': 'সমান', '%': 'শতাংশ', '&': 'এবং' },
+  'gu-IN': { '+': 'વત્તા', '-': 'ઓછા', '*': 'ગુણ્યા', '/': 'ભાગ્યા', '=': 'બરાબર', '%': 'ટકા', '&': 'અને' },
 }
 
 /** Alternative glyphs folded onto the keys of SYMBOL_WORDS. */
@@ -387,6 +433,18 @@ export function normaliseForSpeech(raw: string, language: VoiceLanguage): string
  * voice skips Devanagari. Route such lines to the voice for their script. Mixed
  * lines (a Hindi sentence quoting an English word) keep the requested language.
  */
+const OWN_SCRIPT: Record<VoiceLanguage, RegExp> = {
+  'en-IN': LATIN,
+  'hi-IN': DEVANAGARI,
+  'mr-IN': DEVANAGARI,
+  'te-IN': TELUGU,
+  'ta-IN': /[\u0B80-\u0BFF]/,
+  'kn-IN': /[\u0C80-\u0CFF]/,
+  'ml-IN': /[\u0D00-\u0D7F]/,
+  'bn-IN': /[\u0980-\u09FF]/,
+  'gu-IN': /[\u0A80-\u0AFF]/,
+}
+
 function languageForScript(text: string, requested: VoiceLanguage): VoiceLanguage {
   const hasLatin = LATIN.test(text)
   const hasDeva = DEVANAGARI.test(text)
@@ -397,7 +455,7 @@ function languageForScript(text: string, requested: VoiceLanguage): VoiceLanguag
     if (hasTelugu && !hasDeva) return 'te-IN'
     return requested
   }
-  const ownScript = requested === 'hi-IN' ? hasDeva : hasTelugu
+  const ownScript = OWN_SCRIPT[requested].test(text)
   if (!ownScript && hasLatin) return 'en-IN'
   return requested
 }

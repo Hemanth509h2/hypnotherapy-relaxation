@@ -4,7 +4,7 @@ import { recordedVoiceTrack } from '../audio/live'
 import { randomId } from '../lib/camera'
 import type { VoiceMsg } from '../lib/screenChannel'
 import { ConsoleVoice, type MicStatus, type VoiceLinks } from '../lib/voice'
-import type { VoiceLanguage } from '../lib/voice/staadVoice'
+import { VOICE_LANGUAGES, type VoiceLanguage } from '../lib/voice/staadVoice'
 import { Button } from './ui'
 
 /** Console side of the voice link: the therapist's live mic (and, in journeys, the
@@ -52,11 +52,7 @@ export type ConsoleVoiceState = ReturnType<typeof useConsoleVoice>
 
 /** Languages offered in the type-to-speak box. The browser voices cover these; the
     on-device HD engine adds a real Hindi/Telugu voice. */
-export const SPEAK_LANGUAGES: { code: VoiceLanguage; label: string }[] = [
-  { code: 'en-IN', label: 'English' },
-  { code: 'hi-IN', label: 'हिंदी' },
-  { code: 'te-IN', label: 'తెలుగు' },
-]
+export const SPEAK_LANGUAGES = VOICE_LANGUAGES
 
 const MIC_TEXT: Record<MicStatus, string> = {
   off: '',
