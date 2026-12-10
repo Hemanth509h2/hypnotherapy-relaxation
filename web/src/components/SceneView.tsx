@@ -51,6 +51,7 @@ export function SceneView({ scene, backdrop, depth, grounding, videoVolume = 1, 
         <FileVideo
           url={backdrop.url}
           sound={backdrop.sound}
+          contain={backdrop.fit === 'contain'}
           volume={videoVolume}
           epoch={videoEpoch}
           paused={paused}
@@ -74,6 +75,7 @@ export function SceneView({ scene, backdrop, depth, grounding, videoVolume = 1, 
 function FileVideo({
   url,
   sound,
+  contain,
   volume,
   epoch,
   paused,
@@ -82,6 +84,7 @@ function FileVideo({
 }: {
   url: string
   sound: boolean
+  contain?: boolean
   volume: number
   epoch?: number
   paused: boolean
@@ -227,7 +230,7 @@ function FileVideo({
       muted={!sound}
       preload="auto"
       onError={onFail}
-      className="absolute inset-0 h-full w-full object-cover"
+      className={`absolute inset-0 h-full w-full ${contain ? 'object-contain' : 'object-cover'}`}
     />
   )
 }

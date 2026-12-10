@@ -223,7 +223,7 @@ function LivePlayer({
     return {
       scene: journey.plan.scene,
       // A step with its own clip shows it on a loop, silent; otherwise the chosen backdrop.
-      backdrop: l.clip && !l.grounding ? { kind: 'file', url: l.clip, sound: false, label: 'Step video' } : backdrop,
+      backdrop: l.clip && !l.grounding ? { kind: 'file', url: l.clip, sound: false, label: 'Step video', fit: 'contain' } : backdrop,
       videoVolume: l.grounding ? 0.5 : 0.75 * (1 - 0.45 * d) * (l.dip ? 0.18 : 1),
       depth: d,
       stage: l.stage,

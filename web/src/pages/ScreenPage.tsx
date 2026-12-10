@@ -92,7 +92,7 @@ function useClientCamera(send: (m: RtcMsg) => void, want: boolean, room: string 
 
 function CameraAsk({ lang, status, onStart, onDecline }: { lang: 'en' | 'hi'; status: ClientCamStatus; onStart: () => void; onDecline: () => void }) {
   return (
-    <div className={`absolute bottom-20 left-1/2 z-10 w-[min(92vw,460px)] -translate-x-1/2 rounded-[28px] bg-white/95 p-5 text-ink shadow-xl ${lang === 'hi' ? 'hi' : ''}`}>
+    <div className={`absolute bottom-20 left-1/2 z-10 w-[min(92vw,460px)] -translate-x-1/2 rounded-[22px] bg-[#fffdf8]/95 p-5 text-ink shadow-[0_30px_60px_-25px_rgba(0,0,0,0.6)] backdrop-blur ${lang === 'hi' ? 'hi' : ''}`}>
       <div className="flex items-start gap-3">
         <Video className="mt-0.5 h-6 w-6 shrink-0" />
         <div>
@@ -179,7 +179,7 @@ function useClientVoice(send: (m: VoiceMsg) => void, want: boolean, room: string
 
 function MicAsk({ lang, status, onStart, onDecline }: { lang: 'en' | 'hi'; status: MicStatus; onStart: () => void; onDecline: () => void }) {
   return (
-    <div className={`absolute bottom-20 left-1/2 z-10 w-[min(92vw,460px)] -translate-x-1/2 rounded-[28px] bg-white/95 p-5 text-ink shadow-xl ${lang === 'hi' ? 'hi' : ''}`}>
+    <div className={`absolute bottom-20 left-1/2 z-10 w-[min(92vw,460px)] -translate-x-1/2 rounded-[22px] bg-[#fffdf8]/95 p-5 text-ink shadow-[0_30px_60px_-25px_rgba(0,0,0,0.6)] backdrop-blur ${lang === 'hi' ? 'hi' : ''}`}>
       <div className="flex items-start gap-3">
         <Mic className="mt-0.5 h-6 w-6 shrink-0" />
         <div>
@@ -617,9 +617,9 @@ export function ScreenPage() {
 
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         {v.ended ? (
-          <p className={`rounded-[28px] bg-black/30 px-8 py-5 text-3xl text-white ${lang === 'hi' ? 'hi' : ''}`}>{left ? LEFT[lang] : THANKS[lang]}</p>
+          <p className={`rounded-[22px] bg-black/30 px-8 py-5 font-display text-3xl text-white ${lang === 'hi' ? 'hi' : ''}`}>{left ? LEFT[lang] : THANKS[lang]}</p>
         ) : v.grounding ? (
-          <div className={`space-y-2 rounded-[32px] bg-black/30 px-10 py-8 text-center text-white ${lang === 'hi' ? 'hi' : ''}`}>
+          <div className={`space-y-2 rounded-[22px] bg-black/30 px-10 py-8 text-center text-white ${lang === 'hi' ? 'hi' : ''}`}>
             {COMING_BACK[lang].map((l) => (
               <p key={l} className="text-4xl">{l}</p>
             ))}

@@ -136,7 +136,7 @@ export function BlockRecorder({
         <span>·</span>
         <span>{personal ? `Personal, for ${client ? firstName(client) : 'a client'} only` : 'Standard: recorded once, used for every client'}</span>
       </div>
-      {block.caution && <div className="mb-3 rounded-[20px] bg-sand px-4 py-2 text-sm">{block.caution}</div>}
+      {block.caution && <div className="mb-3 rounded-2xl bg-sand px-4 py-2.5 text-sm">{block.caution}</div>}
       {missingVars && (
         <ErrorNote>
           {client
@@ -145,7 +145,7 @@ export function BlockRecorder({
         </ErrorNote>
       )}
       <div
-        className={`my-4 max-h-[46vh] overflow-y-auto rounded-[28px] bg-[#0b0b0b] px-6 py-5 text-[1.35rem] leading-relaxed text-white/95 ${lang === 'hi' ? 'hi' : ''}`}
+        className={`my-4 max-h-[46vh] overflow-y-auto rounded-[22px] bg-night px-6 py-5 font-display text-[1.4rem] leading-relaxed text-white/95 ${lang === 'hi' ? 'hi' : ''}`}
       >
         {script}
       </div>

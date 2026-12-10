@@ -62,7 +62,7 @@ export function AfterSession({
         {t && (
           <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
             {STAGES.map((s) => (
-              <div key={s} className="rounded-[20px] p-3" style={{ background: STAGE_INFO[s].soft }}>
+              <div key={s} className="rounded-2xl p-3.5" style={{ background: STAGE_INFO[s].soft }}>
                 <div className="font-semibold" style={{ color: STAGE_INFO[s].color }}>{STAGE_INFO[s].label}</div>
                 <div className="tabular-nums">{mmss(t[s] ?? 0)}</div>
               </div>
@@ -75,7 +75,7 @@ export function AfterSession({
             <div key={l}>{l}</div>
           ))}
         </div>
-        <div className="space-y-3 rounded-[24px] bg-sand p-4">
+        <div className="rs-well space-y-3 p-5">
           <div>
             <div className="font-semibold">Debrief</div>
             <div className="text-xs text-muted">Once the client is fully alert, ask in their words. Answers are saved in the notes.</div>
@@ -88,7 +88,7 @@ export function AfterSession({
               </label>
               <textarea
                 id={`d-${d.key}`}
-                className="rs-field bg-white"
+                className="rs-field"
                 rows={2}
                 value={answers[d.key] ?? ''}
                 onChange={(e) => setAnswers((a) => ({ ...a, [d.key]: e.target.value }))}

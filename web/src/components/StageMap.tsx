@@ -24,7 +24,7 @@ export function StageMap({
           return (
             <div key={s} className="relative h-full" style={{ width: `${w}%`, background: STAGE_INFO[s].soft }}>
               <div className="absolute inset-y-0 left-0 transition-[width] duration-700" style={{ width: `${fill * 100}%`, background: STAGE_INFO[s].color }} />
-              {i > 0 && <div className="absolute inset-y-0 left-0 w-0.5 bg-white" />}
+              {i > 0 && <div className="absolute inset-y-0 left-0 w-0.5 bg-surface" />}
             </div>
           )
         })}

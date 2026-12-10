@@ -50,8 +50,8 @@ export function HoldToDip({ onChange, className = '' }: { onChange: (held: boole
       onPointerUp={() => set(false)}
       onPointerCancel={() => set(false)}
       onContextMenu={(e) => e.preventDefault()}
-      className={`flex select-none touch-none items-center justify-center gap-2 rounded-[28px] border-2 px-4 py-3 font-semibold transition ${
-        held ? 'border-brand bg-brand text-white' : 'border-line bg-white text-ink hover:border-brand-2'
+      className={`flex select-none touch-none items-center justify-center gap-2 rounded-[22px] border-2 px-4 py-3 font-bold transition ${
+        held ? 'border-[var(--strong-bg)] bg-[var(--strong-bg)] text-lime' : 'border-[var(--line-2)] bg-surface text-ink hover:border-ink'
       } ${className}`}
     >
       <Mic className="h-5 w-5" />

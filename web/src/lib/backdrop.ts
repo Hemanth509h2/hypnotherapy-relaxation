@@ -11,7 +11,7 @@
 export type Backdrop =
   | { kind: 'scene' }
   | { kind: 'youtube'; id: string; label?: string }
-  | { kind: 'file'; url: string; label?: string; sound: boolean }
+  | { kind: 'file'; url: string; label?: string; sound: boolean; /** Show the whole frame (letterboxed) instead of filling the screen. */ fit?: 'contain' }
 
 export const DEFAULT_YOUTUBE = { id: 'TfuNwm3D3Qc', label: 'Mountains, drone view (4K)' }
 

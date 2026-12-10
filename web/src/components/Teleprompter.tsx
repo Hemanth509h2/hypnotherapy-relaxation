@@ -106,7 +106,7 @@ export function Teleprompter({
       ) : (
         <>
           <p className="mb-3 text-xs text-muted">{script.note} Draft script for your review; “/” is a short pause and “//” a long one.</p>
-          <div ref={box} className="relative h-56 overflow-y-auto rounded-[20px] bg-sand px-5 py-4 text-xl leading-relaxed">
+          <div ref={box} className="relative h-56 overflow-y-auto rounded-2xl bg-sand px-5 py-4 font-display text-xl leading-relaxed">
             {lines.map((ln) => (
               <p key={ln} className="mb-3">
                 {tokens.map((t, i) =>
@@ -130,7 +130,7 @@ export function Teleprompter({
             <button
               onClick={() => setPlaying((p) => !p)}
               disabled={!running}
-              className="flex h-10 items-center gap-2 rounded-full bg-brand px-4 text-sm font-semibold text-white disabled:opacity-40"
+              className="flex h-10 items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-[var(--strong-fg)] disabled:opacity-40"
             >
               {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />} {playing ? 'Pause' : idx > 0 ? 'Continue' : 'Start'}
             </button>

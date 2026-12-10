@@ -904,7 +904,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
           <div className="text-sm text-muted">Sensory Descent{setup.client ? ` · ${setup.client.name}` : ' · practice run'}</div>
-          <div className="font-display text-3xl font-semibold tabular-nums">
+          <div className="font-display text-[40px] leading-none tabular-nums">
             {mmss(r.elapsed)} <span className="text-lg text-faint">/ {mmss(total)}</span>
           </div>
         </div>
@@ -937,7 +937,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
       <ErrorNote>{error}</ErrorNote>
 
       {r.paused && !r.grounding && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[24px] border-2 border-alert bg-[#f3e6cc] px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border-2 border-alert bg-[#f3e6cc] px-5 py-4">
           <div>
             <div className="text-lg font-semibold">{r.pausedBySignal ? 'The client asked to pause' : 'Paused'}</div>
             <div className="text-sm text-muted">
@@ -950,7 +950,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
         </div>
       )}
       {freshSignal && !(freshSignal.sig === 'pause' && r.paused) && (
-        <div className="rounded-[24px] bg-lime px-5 py-3 text-lg font-semibold text-[#0b0b0b]">
+        <div className="rounded-[22px] bg-lime px-5 py-3 text-lg font-bold text-[#0b0b0b]">
           {freshSignal.sig === 'yes' ? 'Client signalled “yes”' : freshSignal.sig === 'pause' ? 'Client asked to pause' : 'Signal noted'}
           <span className="ml-2 text-sm font-normal">{Math.round((nowMs - freshSignal.at) / 1000)} s ago</span>
         </div>
@@ -961,9 +961,9 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
       </div>
 
       {r.grounding && (
-        <div className="rounded-[28px] border-2 border-danger bg-danger-soft p-5">
+        <div className="rounded-[22px] border-2 border-danger bg-danger-soft p-5">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xl font-semibold text-danger">Grounding: bring the client back now</h2>
+            <h2 className="font-display text-2xl text-danger">Grounding: bring the client back now</h2>
             <Button variant="danger" onClick={() => finish('grounding')}>
               Client is back: finish session
             </Button>
@@ -994,12 +994,12 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
           <HoldToDip onChange={setDip} className="w-full py-4 text-lg" />
 
           {r.say ? (
-            <div className="rounded-[28px] bg-lime p-5">
+            <div className="rounded-[22px] bg-lime p-5">
               <div className="rs-label">{r.say.label} · say, slowly:</div>
               <p className={`text-2xl leading-snug ${lang === 'hi' ? 'hi' : ''}`}>{r.say.text}</p>
             </div>
           ) : (
-            <div className="rounded-[28px] p-5" style={{ background: STAGE_INFO[stage].soft }}>
+            <div className="rounded-[22px] p-5" style={{ background: STAGE_INFO[stage].soft }}>
               <div className="rs-label">Cue card · {STAGE_INFO[stage].label}</div>
               <ul className={`space-y-1 text-lg ${lang === 'hi' ? 'hi' : ''}`}>
                 {STAGE_CUES[stage][lang].map((c) => (
@@ -1066,7 +1066,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
                     onClick={() => imagery(k)}
                     disabled={r.grounding}
                     className={`h-9 rounded-full border px-4 text-[12.5px] font-bold transition disabled:opacity-40 ${
-                      stage === 'deep' ? 'border-deep bg-[#e0e3f3] text-deep shadow-[0_0_0_3px_rgba(61,74,138,0.12)] hover:bg-deep hover:text-white' : 'border-line bg-white text-muted'
+                      stage === 'deep' ? 'border-deep bg-[#e0e3f3] text-deep shadow-[0_0_0_3px_rgba(61,74,138,0.12)] hover:bg-deep hover:text-white' : 'border-line bg-surface text-muted'
                     }`}
                   >
                     {k.label}
@@ -1123,7 +1123,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
           <div className="rs-card p-4">
             <div className="mb-1 flex items-baseline justify-between">
               <span className="rs-label">Depth dial</span>
-              <span className="font-display text-2xl font-semibold tabular-nums">
+              <span className="font-display text-[28px] leading-none tabular-nums">
                 {dial(shown)} <span className="text-sm text-faint">/ 10</span>
               </span>
             </div>
@@ -1359,11 +1359,11 @@ function BigButton({
     <button
       onClick={onClick}
       disabled={disabled}
-      className="flex min-h-36 flex-col items-center justify-center gap-2 rounded-[32px] border-2 bg-white p-4 text-center transition hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+      className="flex min-h-36 flex-col items-center justify-center gap-2 rounded-[22px] border-2 bg-surface p-4 text-center shadow-[var(--shadow-card)] transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] active:translate-y-0 disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-none"
       style={{ borderColor: color, color }}
     >
       {icon}
-      <span className="text-2xl font-semibold">{label}</span>
+      <span className="font-display text-[26px] leading-tight">{label}</span>
       <span className="text-sm text-muted">{sub}</span>
     </button>
   )
