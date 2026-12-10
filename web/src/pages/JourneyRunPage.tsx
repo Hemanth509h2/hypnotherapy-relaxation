@@ -22,6 +22,8 @@ import { firstName, mmss } from '../lib/format'
 import { planSeconds, stageSeconds } from '../lib/journey'
 import { recKey, useRecordings } from '../lib/recordings'
 import { openScreenWindow, screenSender, type ScreenState } from '../lib/screenChannel'
+import { randomId } from '../lib/camera'
+import { staadCancel, staadSpeak, voiceLanguageFor } from '../lib/voice/staadVoice'
 import { SessionLog } from '../lib/sessionLog'
 import { BREATH_FOR_STAGE, STAGE_INFO, STAGES, type Stage } from '../lib/stages'
 import type { Client, Journey } from '../lib/types'
@@ -166,7 +168,7 @@ function LivePlayer({
   const stopVoice = useRef<() => void>(() => {})
   const liveDone = useRef<() => void>(() => {})
   const skipQuiet = useRef<() => void>(() => {})
-  const live = useRef({ stage: 'alert' as Stage, dip: false, dipStart: 0, breathOn: false, grounding: false, voice: false, epoch: Date.now(), videoEpoch: Date.now(), pausedAt: null as number | null, camera: null as { want: boolean; room: string } | null })
+  const live = useRef({ stage: 'alert' as Stage, dip: false, dipStart: 0, breathOn: false, grounding: false, voice: false, epoch: Date.now(), videoEpoch: Date.now(), pausedAt: null as number | null, camera: null as { want: boolean; room: string } | null, speak: null as { id: string; text: string; lang: typeof lang } | null })
   const counts = useRef({ played: 0, live: 0, skipped: 0, ground: 0, dip: 0 })
   const timeIn = useRef<Record<Stage, number>>({ alert: 0, relaxed: 0, deep: 0, return: 0 })
   const ended = useRef(false)
@@ -214,12 +216,22 @@ function LivePlayer({
       pausedAt: l.pausedAt,
       camera: l.camera,
       voice: { ...screenVoice(), talking: l.dip || l.voice },
+      speak: l.speak,
       grounding: l.grounding,
       running: !l.pausedAt,
       ended: false,
     }
   }, [backdrop, journey.plan.scene, lang, screenVoice])
   const push = useCallback(() => sender.current?.send(screenState()), [screenState])
+
+  /** The therapist typed a line: speak it on the client's screen and the console. */
+  const speakToClient = (text: string) => {
+    const t = text.trim()
+    if (!t) return
+    live.current.speak = { id: randomId(), text: t, lang }
+    staadSpeak({ text: t, language: voiceLanguageFor(lang), type: 'instruction' })
+    push()
+  }
 
   const finish = useCallback(
     (reason: string) => {
@@ -351,6 +363,7 @@ function LivePlayer({
       cancelled = true
       gen.current++
       stopVoice.current()
+      staadCancel()
       ambient.current?.stop()
       sender.current?.close()
       log.current.stopAutosave()
@@ -567,7 +580,7 @@ function LivePlayer({
             <Button variant="ghost" className="w-full" onClick={() => finish('ended early')}>
               End session now
             </Button>
-            <VoicePanel voice={voice} onMic={setMic} onHear={setHear} />
+            <VoicePanel voice={voice} onMic={setMic} onHear={setHear} onSpeak={speakToClient} />
             <ClientCameraPanel camera={camera} onAsk={askCamera} />
           </div>
         </div>

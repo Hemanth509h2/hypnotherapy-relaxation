@@ -494,6 +494,17 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
     }
   }
 
+  /** The therapist typed a line: speak it on the client's screen (and the console)
+      now, whatever the "speak aloud" setting is. */
+  const speakToClient = (text: string) => {
+    const t = text.trim()
+    if (!t) return
+    rt.current.say = { label: 'Said to the client', text: t, until: Date.now() + SAY_MS }
+    rt.current.speak = { id: randomId(), text: t, lang }
+    staadSpeak({ text: t, language: voiceLanguageFor(lang), type: 'instruction' })
+    push()
+  }
+
   /** Pause holds everything still; Resume shifts every shared timeline by the pause,
       so the video, breath and fades carry on exactly where they stopped. */
   const setPaused = useCallback(
@@ -1067,7 +1078,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
             </div>
           </div>
 
-          <VoicePanel voice={voice} onMic={setMic} onHear={setHear} />
+          <VoicePanel voice={voice} onMic={setMic} onHear={setHear} onSpeak={speakToClient} />
 
           <ClientCameraPanel camera={camera} onAsk={askCamera} />
 

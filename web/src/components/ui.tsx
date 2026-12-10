@@ -5,10 +5,12 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'quiet'
 
 /* STAAD's pill buttons: black primary, white-on-hairline secondary. */
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-[var(--strong-bg)] text-[var(--strong-fg)] hover:-translate-y-0.5 disabled:opacity-50 disabled:hover:translate-y-0',
-  secondary: 'bg-surface text-ink border border-line hover:border-[var(--line-2)] hover:-translate-y-0.5 disabled:opacity-50 disabled:hover:translate-y-0',
+  primary:
+    'bg-[var(--strong-bg)] text-[var(--strong-fg)] shadow-[var(--shadow-lift)] hover:-translate-y-0.5 disabled:opacity-50 disabled:shadow-none disabled:hover:translate-y-0',
+  secondary:
+    'bg-surface text-ink border border-line shadow-[var(--shadow-sm)] hover:border-[var(--line-2)] hover:-translate-y-0.5 disabled:opacity-50 disabled:shadow-none disabled:hover:translate-y-0',
   ghost: 'text-ink hover:bg-line disabled:opacity-40',
-  danger: 'bg-danger text-white hover:-translate-y-0.5 disabled:opacity-50',
+  danger: 'bg-danger text-white shadow-[var(--shadow-lift)] hover:-translate-y-0.5 disabled:opacity-50',
   quiet: 'bg-sand text-ink border border-line hover:bg-lime hover:border-transparent disabled:opacity-50',
 }
 

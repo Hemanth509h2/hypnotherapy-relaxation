@@ -1,4 +1,4 @@
-import { Ear, EarOff, Mic, MicOff, Video, VideoOff } from 'lucide-react'
+import { Ear, EarOff, Mic, MicOff, Send, Video, VideoOff } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { recordedVoiceTrack } from '../audio/live'
 import { randomId } from '../lib/camera'
@@ -73,7 +73,7 @@ function SelfView({ stream }: { stream: MediaStream | null }) {
   )
 }
 
-export function VoicePanel({ voice, onMic, onHear }: { voice: ConsoleVoiceState; onMic: (on: boolean) => void; onHear: (on: boolean) => void }) {
+export function VoicePanel({ voice, onMic, onHear, onSpeak }: { voice: ConsoleVoiceState; onMic: (on: boolean) => void; onHear: (on: boolean) => void; onSpeak?: (text: string) => void }) {
   const { links, mic, hear } = voice
   const micOn = mic === 'on'
   const linkText = links.connected
@@ -153,6 +153,43 @@ export function VoicePanel({ voice, onMic, onHear }: { voice: ConsoleVoiceState;
               ? 'Waiting for the client to allow the microphone on their device (or they chose “Not now”).'
               : 'Waiting for the client’s device to connect.'}
       </p>
+
+      {onSpeak && <SpeakToClient onSpeak={onSpeak} />}
+    </div>
+  )
+}
+
+/** Type a line; the computer speaks it on the client's screen (and on the console). */
+function SpeakToClient({ onSpeak }: { onSpeak: (text: string) => void }) {
+  const [text, setText] = useState('')
+  const send = () => {
+    const t = text.trim()
+    if (!t) return
+    onSpeak(t)
+    setText('')
+  }
+  return (
+    <div className="mt-3 border-t border-line pt-3">
+      <span className="rs-label mb-0">Type to speak to the client</span>
+      <div className="mt-2 flex items-end gap-2">
+        <textarea
+          className="rs-field min-h-[46px] flex-1 resize-none"
+          rows={1}
+          placeholder="Type a line and press Enter…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              send()
+            }
+          }}
+        />
+        <Button size="sm" variant="secondary" onClick={send} disabled={!text.trim()}>
+          <Send className="h-4 w-4" /> Speak
+        </Button>
+      </div>
+      <p className="mt-1 text-xs text-muted">Read by the computer on the client’s screen. Enter sends; Shift+Enter makes a new line.</p>
     </div>
   )
 }

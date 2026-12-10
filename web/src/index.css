@@ -16,18 +16,20 @@
 @import '@fontsource/sora/500.css';
 @import '@fontsource/sora/600.css';
 
-/* STAAD's tokens, used outside the app shell too (client screen, listen page). */
+/* STAAD's tokens, used outside the app shell too (client screen, listen page).
+   Refreshed for the relaxation app: a calmer, warmer, airier base with soft depth,
+   keeping STAAD's black/lime brand. */
 :root {
-  --bg: #e6e6e4;
-  --surface: #f1f1ef;
+  --bg: #eaede7;
+  --surface: #f3f5f0;
   --surface-2: #ffffff;
-  --ink: #18181a;
-  --muted: #5c5c61;
+  --ink: #171a17;
+  --muted: #58605a;
   --lime: #c6f43a;
-  --line: rgba(11, 11, 11, 0.16);
-  --line-2: rgba(11, 11, 11, 0.3);
-  --field-line: rgba(11, 11, 11, 0.46);
-  --strong-bg: #0b0b0b;
+  --line: rgba(20, 28, 20, 0.12);
+  --line-2: rgba(20, 28, 20, 0.26);
+  --field-line: rgba(20, 28, 20, 0.34);
+  --strong-bg: #0e120f;
   --strong-fg: #ffffff;
   --strong-ic-bg: #c6f43a;
   --strong-ic-fg: #0b0b0b;
@@ -36,6 +38,10 @@
   --red: #b3311f;
   --red-soft: #ffe2dc;
   --meter: #4f7a00;
+  /* Soft depth, so cards lift off the calm background. */
+  --shadow-sm: 0 1px 2px rgba(16, 24, 16, 0.05), 0 1px 3px rgba(16, 24, 16, 0.06);
+  --shadow-card: 0 1px 2px rgba(16, 24, 16, 0.04), 0 14px 34px -22px rgba(16, 24, 16, 0.26);
+  --shadow-lift: 0 10px 24px -10px rgba(16, 24, 16, 0.28);
   --font-display: 'Sora', 'Segoe UI', system-ui, sans-serif;
   --font-text: 'Manrope', 'Segoe UI', system-ui, sans-serif;
 }
@@ -71,7 +77,13 @@
 @layer base {
   html,
   body {
+    /* A calm, airy wash: a faint lime glow at the top-right, settling into warm sage. */
     background: var(--bg);
+    background-image:
+      radial-gradient(1100px 620px at 100% -8%, rgba(198, 244, 58, 0.14), transparent 62%),
+      radial-gradient(900px 560px at -5% 8%, rgba(120, 150, 130, 0.1), transparent 60%),
+      linear-gradient(180deg, #eef1ea 0%, #e7ebe3 58%, #e4e8e0 100%);
+    background-attachment: fixed;
     color: var(--ink);
     font-family: var(--font-text);
     -webkit-font-smoothing: antialiased;
@@ -80,7 +92,7 @@
   h2,
   h3 {
     font-family: var(--font-display);
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
     font-weight: 500;
   }
   button {
@@ -101,7 +113,8 @@
   .rs-card {
     background: var(--surface-2);
     border: 1px solid var(--line);
-    border-radius: 28px;
+    border-radius: 26px;
+    box-shadow: var(--shadow-card);
   }
   .rs-field {
     width: 100%;
