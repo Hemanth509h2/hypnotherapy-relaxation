@@ -67,6 +67,27 @@ This follows the review's "Recommended first version".
   - If the client leaves (another tab, sleep, a network drop, Esc), the screen
     restarts the video and reconnects when they come back, and offers "Back to
     full screen".
+  - A small badge on the client screen shows **Live**, **Paused**, or
+    **Reconnecting to your therapist…**: the relay tells each screen whether the
+    console is connected. Leaving the session page ends the session on the client
+    screen at once. If the console vanishes (tab closed, network lost) for 30
+    seconds, the screen ends the session too, and picks up again if it comes back.
+  - The therapist's voice is boosted and evened out (a compressor) on the client's
+    device, and the nature sound and video dip to 30% while the voice is coming through.
+  - **Your face while you speak.** The voice panel's *Show me* switch turns on the
+    therapist's camera and sends it to every client device; it pops up on the client
+    screen only while you hold to speak (or the mic is on). Straight device to device,
+    not recorded.
+  - When you ask for the client's camera or to hear them, their device starts it
+    straight away: no extra tap in the app (the browser still asks its own permission
+    the first time, and the client keeps a visible indicator and an off button).
+  - The console can show the client's camera small, medium or large (the S / M / L
+    buttons on the Client camera panel).
+  - **Speak aloud (text-to-speech).** With the setup switch on, the quick lines and
+    body prompts are read by the computer, on the console and on the client's screen,
+    through the ported STAAD voice utility (`web/src/lib/voice/`). It uses the
+    browser's own voices; an on-device neural voice (ZONOS3, `public/zonos3/`) is
+    present but off by default and needs WebGPU and a ~1 GB model download.
 - Brainwave names (alpha, theta) appear only on the therapist's screen. The
   client sees "Relaxing", "Deeper" and so on.
 
@@ -181,7 +202,9 @@ ffmpeg -i web/video-source/mountains.mp4 -c copy -f hls -hls_time 6 -hls_playlis
 
 Safari plays HLS natively; other browsers use hls.js, which is loaded only when
 needed. To add another video, cut it the same way into its own folder and add
-it to `LOCAL_VIDEOS` in `web/src/lib/backdrop.ts`.
+it to `LOCAL_VIDEOS` in `web/src/lib/backdrop.ts`. The scene picker is one list: each
+scene is a video with its paired nature sound (the YouTube link and the "video's
+own sound" switch are under Advanced).
 
 Four more videos (`stream`, `ocean`, `forest`, `night-sky`) are the first 10
 minutes of YouTube nature videos (4hXYRXaJdtk, oiOXMy2BV68, eNUpTV9BGac,

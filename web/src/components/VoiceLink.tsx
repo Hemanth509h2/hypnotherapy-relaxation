@@ -1,4 +1,4 @@
-import { Ear, EarOff, Mic, MicOff } from 'lucide-react'
+import { Ear, EarOff, Mic, MicOff, Video, VideoOff } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { recordedVoiceTrack } from '../audio/live'
 import { randomId } from '../lib/camera'
@@ -16,6 +16,9 @@ export function useConsoleVoice(send: (m: VoiceMsg) => void, withRecordings: boo
   const [hear, setHearState] = useState(false)
   const hearRef = useRef(false)
   const [mic, setMicStatus] = useState<MicStatus>('off')
+  const [videoOn, setVideoOn] = useState(false)
+  const [selfView, setSelfView] = useState<MediaStream | null>(null)
+  const videoRef = useRef(false)
   const room = useMemo(randomId, [])
   const voice = useMemo(
     () => new ConsoleVoice((m) => sendRef.current(m), withRecordings ? recordedVoiceTrack : () => null, setLinks, setMicStatus),
@@ -24,13 +27,24 @@ export function useConsoleVoice(send: (m: VoiceMsg) => void, withRecordings: boo
   )
   useEffect(() => () => voice.close(), [voice])
   /** What the client screens are told (part of the screen state). */
-  const screenVoice = useCallback(() => ({ room, hear: hearRef.current }), [room])
+  const screenVoice = useCallback(() => ({ room, hear: hearRef.current, video: videoRef.current }), [room])
+  const setVideo = async (on: boolean) => {
+    videoRef.current = on
+    setVideoOn(on)
+    const stream = await voice.setVideo(on)
+    setSelfView(stream)
+    if (on && !stream) {
+      // The camera could not start: revert the switch.
+      videoRef.current = false
+      setVideoOn(false)
+    }
+  }
   const setHear = (on: boolean) => {
     hearRef.current = on
     setHearState(on)
     voice.setHear(on)
   }
-  return { voice, room, links, mic, setMic: (on: boolean) => void voice.setMic(on), hear, setHear, screenVoice, withRecordings }
+  return { voice, room, links, mic, setMic: (on: boolean) => void voice.setMic(on), hear, setHear, screenVoice, withRecordings, videoOn, selfView, setVideo: (on: boolean) => void setVideo(on) }
 }
 
 export type ConsoleVoiceState = ReturnType<typeof useConsoleVoice>
@@ -41,6 +55,22 @@ const MIC_TEXT: Record<MicStatus, string> = {
   on: '',
   denied: 'The microphone is blocked. Allow it for this site in the browser, then try again.',
   error: 'The microphone could not start on this computer.',
+}
+
+function SelfView({ stream }: { stream: MediaStream | null }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const v = ref.current
+    if (!v) return
+    v.srcObject = stream
+    if (stream) void v.play().catch(() => {})
+  }, [stream])
+  if (!stream) return null
+  return (
+    <div className="mt-2 overflow-hidden rounded-[16px] bg-black">
+      <video ref={ref} autoPlay playsInline muted className="aspect-video w-full -scale-x-100 object-cover" />
+    </div>
+  )
 }
 
 export function VoicePanel({ voice, onMic, onHear }: { voice: ConsoleVoiceState; onMic: (on: boolean) => void; onHear: (on: boolean) => void }) {
@@ -73,6 +103,26 @@ export function VoicePanel({ voice, onMic, onHear }: { voice: ConsoleVoiceState;
       <p className="mt-2 text-sm text-muted">{linkText}</p>
       {voice.withRecordings && <p className="mt-1 text-sm text-muted">Recorded blocks play on the client’s device too.</p>}
       {MIC_TEXT[mic] && <p className="mt-1 text-sm text-danger">{MIC_TEXT[mic]}</p>}
+
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <span className="rs-label mb-0">Show your face while you speak</span>
+        {voice.videoOn ? (
+          <Button size="sm" variant="quiet" onClick={() => voice.setVideo(false)}>
+            <VideoOff className="h-4 w-4" /> Turn off
+          </Button>
+        ) : (
+          <Button size="sm" variant="secondary" onClick={() => voice.setVideo(true)}>
+            <Video className="h-4 w-4" /> Show me
+          </Button>
+        )}
+      </div>
+      {voice.videoOn && <SelfView stream={voice.selfView} />}
+      {voice.videoOn && (
+        <p className="mt-1 text-xs text-muted">
+          Your camera pops up on the client’s screen while you hold to speak (or the mic is on). It goes straight to
+          their device and is not recorded.
+        </p>
+      )}
       <p className="mt-2 text-xs text-muted">
         {micOn
           ? 'The client hears you live. Use headphones so they don’t hear the console’s sound twice.'

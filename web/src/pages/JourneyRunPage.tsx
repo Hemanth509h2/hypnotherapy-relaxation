@@ -213,7 +213,7 @@ function LivePlayer({
       sound: ambient.current ? { levels: ambient.current.getLevels(), duck: l.pausedAt ? 0 : l.grounding ? 1 : l.dip ? 0.15 : l.voice ? 0.45 : 1 } : null,
       pausedAt: l.pausedAt,
       camera: l.camera,
-      voice: screenVoice(),
+      voice: { ...screenVoice(), talking: l.dip || l.voice },
       grounding: l.grounding,
       running: !l.pausedAt,
       ended: false,

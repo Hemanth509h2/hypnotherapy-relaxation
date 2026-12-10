@@ -8,6 +8,7 @@ import { breathAt } from '../lib/breath'
 import { ClientCamera, type ClientCamStatus } from '../lib/camera'
 import { isScreenCode, screenReceiver, type ClientSignal, type RtcMsg, type ScreenSource, type ScreenState, type VoiceMsg } from '../lib/screenChannel'
 import { ClientVoice, type ClientVoiceStatus, type MicStatus } from '../lib/voice'
+import { staadCancel, staadSpeak, voiceLanguageFor } from '../lib/voice/staadVoice'
 import { STAGE_INFO } from '../lib/stages'
 
 const COMING_BACK = {
@@ -23,6 +24,15 @@ const SIGNAL_TEXT = {
 }
 const HOLD_MS = 900
 const PAUSED = { en: 'Resting for a moment', hi: 'एक पल का विराम' }
+const STATUS_TEXT = {
+  live: { en: 'Live', hi: 'लाइव' },
+  paused: { en: 'Paused', hi: 'रुका हुआ' },
+  away: { en: 'Reconnecting to your therapist…', hi: 'थेरेपिस्ट से दोबारा जुड़ रहे हैं…' },
+}
+/** The console disappeared without ending the session (tab closed, network lost). */
+const LEFT = { en: 'The session has ended. Take your time.', hi: 'सत्र समाप्त हो गया है। अपना समय लीजिए।' }
+/** How long the console may be gone (a reload, a network blip) before the session ends here. */
+const CONSOLE_GRACE_MS = 30_000
 const CAM_TEXT = {
   ask: { en: 'Your therapist would like to see you on camera.', hi: 'आपके थेरेपिस्ट आपको कैमरे पर देखना चाहते हैं।' },
   only: {
@@ -55,15 +65,18 @@ function useClientCamera(send: (m: RtcMsg) => void, want: boolean, room: string 
       if (cam.on) cam.stop(false)
       return
     }
-    // The therapist's console restarted: connect again.
+    // The therapist asked: start the camera straight away. The browser still shows
+    // its own permission the first time, and the client keeps a visible off button.
     if (cam.on && room !== lastRoom.current) void cam.offer()
+    else if (!cam.on && status === 'off') void cam.start()
     lastRoom.current = room
-  }, [want, room, cam])
+  }, [want, room, cam, status])
   useEffect(() => () => cam.stop(cam.on), [cam])
   return {
     status,
     handle: (m: RtcMsg) => void cam.handle(m),
-    showAsk: want && dismissed !== room && (status === 'off' || status === 'denied' || status === 'error'),
+    // Only surfaced when the browser blocked it, so the therapist knows to ask them.
+    showAsk: want && dismissed !== room && (status === 'denied' || status === 'error'),
     live: want && status === 'on',
     start: () => void cam.start(),
     decline: () => {
@@ -122,8 +135,10 @@ function useClientVoice(send: (m: VoiceMsg) => void, want: boolean, room: string
   sendRef.current = send
   const [, setStatus] = useState<ClientVoiceStatus>('off')
   const [mic, setMic] = useState<MicStatus>('off')
+  const [speaking, setSpeaking] = useState(false)
+  const [video, setVideo] = useState<MediaStream | null>(null)
   const [dismissed, setDismissed] = useState<string | null>(null)
-  const voice = useMemo(() => new ClientVoice((m) => sendRef.current(m), () => soundCtx, setStatus, setMic), [])
+  const voice = useMemo(() => new ClientVoice((m) => sendRef.current(m), () => soundCtx, setStatus, setMic, setSpeaking, setVideo), [])
   useEffect(() => {
     if (!want) {
       if (voice.on) voice.stop()
@@ -136,12 +151,22 @@ function useClientVoice(send: (m: VoiceMsg) => void, want: boolean, room: string
   useEffect(() => {
     if (!hear && voice.micOn) void voice.setMic(false)
   }, [hear, voice])
-  useEffect(() => () => voice.stop(), [voice])
+  // The therapist asked to hear the client: turn the mic on straight away (the browser
+  // still shows its own permission the first time; the client keeps a visible off button).
   const asking = want && hear
+  useEffect(() => {
+    if (asking && mic === 'off') void voice.setMic(true)
+  }, [asking, mic, voice])
+  useEffect(() => () => voice.stop(), [voice])
   return {
     handle: (m: VoiceMsg) => void voice.handle(m),
     mic,
-    showAsk: asking && dismissed !== room && (mic === 'off' || mic === 'denied' || mic === 'error'),
+    /** The therapist's voice is coming through right now. */
+    speaking,
+    /** The therapist's own camera stream, when they are showing it. */
+    video,
+    // Only surfaced when the browser blocked it, so the therapist knows to ask them.
+    showAsk: asking && dismissed !== room && (mic === 'denied' || mic === 'error'),
     live: asking && mic === 'on',
     start: () => void voice.setMic(true),
     decline: () => setDismissed(room ?? null),
@@ -348,10 +373,13 @@ function beginOnTap() {
   void keepAwake()
 }
 
+/** Nature sound and video level while the therapist's voice comes through. */
+const VOICE_DUCK = 0.3
+
 /** On another device, play the console's nature-sound mix here too, following its
     changes (mixer, depth, the dip while the therapist speaks, grounding). A screen on
     the therapist's own computer stays silent: the console already plays it there. */
-function useNatureSound(s: ScreenState | null, enabled: boolean) {
+function useNatureSound(s: ScreenState | null, enabled: boolean, speaking: boolean) {
   const amb = useRef<Ambient | null>(null)
   const lastLevels = useRef('')
   const lastDepth = useRef(-1)
@@ -382,9 +410,10 @@ function useNatureSound(s: ScreenState | null, enabled: boolean) {
       lastDepth.current = s.depth
       lastGround.current = s.grounding
     }
-    const duck = s.running === false ? 0 : sound.duck
-    amb.current.duck(duck, undefined, duck < 1 ? (s.running === false ? 0.3 : 0.06) : 0.25)
-  }, [s, enabled])
+    // While the therapist's voice comes through, the nature sound steps back.
+    const duck = s.running === false ? 0 : Math.min(sound.duck, speaking ? VOICE_DUCK : 1)
+    amb.current.duck(duck, undefined, s.running === false ? 0.3 : speaking ? 0.08 : duck < 1 ? 0.06 : 0.5)
+  }, [s, enabled, speaking])
   useEffect(
     () => () => {
       amb.current?.stop(0.5)
@@ -419,6 +448,7 @@ export function ScreenPage() {
   const [s, setS] = useState<ScreenState | null>(null)
   const [source, setSource] = useState<ScreenSource>('local')
   const [relayUp, setRelayUp] = useState(false)
+  const [consoleOn, setConsoleOn] = useState(true)
   const [chrome, setChrome] = useState(true)
   const [soundBlocked, setSoundBlocked] = useState(false)
   const [ready, setReady] = useState(begun)
@@ -450,6 +480,7 @@ export function ScreenPage() {
       setRelayUp,
       (m) => onRtc.current(m),
       (m) => onVoice.current(m),
+      setConsoleOn,
     )
     receiver.current = r
     return () => {
@@ -471,14 +502,52 @@ export function ScreenPage() {
     return () => window.removeEventListener('mousemove', show)
   }, [])
 
+  // The console has been gone a while without ending the session: end it here, so
+  // the client isn't left with a frozen session. It comes back if the console does.
+  const [lost, setLost] = useState(false)
+  useEffect(() => {
+    if (consoleOn) {
+      setLost(false)
+      return
+    }
+    const t = setTimeout(() => setLost(true), CONSOLE_GRACE_MS)
+    return () => clearTimeout(t)
+  }, [consoleOn])
+  const left = !!s && lost && !s.ended
+  const view = useMemo(() => (s && left ? { ...s, ended: true, running: false } : s), [s, left])
+
   const onSoundBlocked = useCallback((b: boolean) => setSoundBlocked(b), [])
-  useNatureSound(s, ready && source === 'remote')
-  useHaptics(s, ready && source === 'remote')
-  // Camera only from the client's own device (never the screen on the therapist's computer).
-  const camera = useClientCamera((m) => receiver.current?.rtc(m), ready && source === 'remote' && !!s?.camera?.want && !s?.ended, s?.camera?.room)
-  onRtc.current = camera.handle
-  const voice = useClientVoice((m) => receiver.current?.voice(m), ready && source === 'remote' && !!s?.voice && !s?.ended, s?.voice?.room, !!s?.voice?.hear)
+  const voice = useClientVoice((m) => receiver.current?.voice(m), ready && source === 'remote' && !!view?.voice && !view?.ended, view?.voice?.room, !!view?.voice?.hear)
   onVoice.current = voice.handle
+
+  // Speak the line the console sent (TTS), on the client's own device. Each line has
+  // a fresh id so it is said once; the nature sound and video dip while it speaks.
+  const [ttsSpeaking, setTtsSpeaking] = useState(false)
+  const lastSpokenId = useRef<string | null>(null)
+  useEffect(() => {
+    if (!(ready && source === 'remote')) return
+    const sp = view?.speak
+    if (!sp || sp.id === lastSpokenId.current || view?.ended) return
+    lastSpokenId.current = sp.id
+    setTtsSpeaking(true)
+    staadSpeak({ text: sp.text, language: voiceLanguageFor(sp.lang), type: 'instruction', onEnd: () => setTtsSpeaking(false) })
+  }, [view?.speak, view?.ended, ready, source])
+  // Stop speaking when the session ends or the screen closes.
+  useEffect(() => {
+    if (view?.ended) {
+      staadCancel()
+      setTtsSpeaking(false)
+    }
+  }, [view?.ended])
+  useEffect(() => () => staadCancel(), [])
+
+  // The therapist is speaking if their voice is coming through or a TTS line is playing.
+  const speaking = voice.speaking || ttsSpeaking
+  useNatureSound(view, ready && source === 'remote', speaking)
+  useHaptics(view, ready && source === 'remote')
+  // Camera only from the client's own device (never the screen on the therapist's computer).
+  const camera = useClientCamera((m) => receiver.current?.rtc(m), ready && source === 'remote' && !!view?.camera?.want && !view?.ended, view?.camera?.room)
+  onRtc.current = camera.handle
 
   // The screen-awake lock is dropped when the tab is hidden; take it again on return.
   useEffect(() => {
@@ -519,37 +588,38 @@ export function ScreenPage() {
       </div>
     )
 
-  const lang = s.lang
+  const v = view ?? s
+  const lang = v.lang
   return (
     <div className={`fixed inset-0 select-none ${chrome ? '' : 'cursor-none'}`}>
       <SceneView
-        scene={s.scene}
-        backdrop={s.backdrop}
-        depth={s.depth}
-        grounding={s.grounding}
-        videoVolume={s.ended ? 0 : s.videoVolume}
-        videoEpoch={s.videoEpoch}
-        paused={s.running === false && !s.ended}
+        scene={v.scene}
+        backdrop={v.backdrop}
+        depth={v.depth}
+        grounding={v.grounding}
+        videoVolume={v.ended ? 0 : v.videoVolume * (speaking ? VOICE_DUCK : 1)}
+        videoEpoch={v.videoEpoch}
+        paused={v.running === false && !v.ended}
         onSoundBlocked={onSoundBlocked}
         className="absolute inset-0"
       />
 
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        {s.ended ? (
-          <p className={`rounded-[28px] bg-black/30 px-8 py-5 text-3xl text-white ${lang === 'hi' ? 'hi' : ''}`}>{THANKS[lang]}</p>
-        ) : s.grounding ? (
+        {v.ended ? (
+          <p className={`rounded-[28px] bg-black/30 px-8 py-5 text-3xl text-white ${lang === 'hi' ? 'hi' : ''}`}>{left ? LEFT[lang] : THANKS[lang]}</p>
+        ) : v.grounding ? (
           <div className={`space-y-2 rounded-[32px] bg-black/30 px-10 py-8 text-center text-white ${lang === 'hi' ? 'hi' : ''}`}>
             {COMING_BACK[lang].map((l) => (
               <p key={l} className="text-4xl">{l}</p>
             ))}
           </div>
         ) : (
-          s.breathOn && (
+          v.breathOn && (
             <BreathPacer
-              plan={s.breathPlan ?? undefined}
-              pattern={s.breath}
-              epoch={s.breathEpoch}
-              frozenAt={s.running === false ? (s.pausedAt ?? Date.now()) : null}
+              plan={v.breathPlan ?? undefined}
+              pattern={v.breath}
+              epoch={v.breathEpoch}
+              frozenAt={v.running === false ? (v.pausedAt ?? Date.now()) : null}
               lang={lang}
               size={Math.min(360, window.innerHeight * 0.45)}
             />
@@ -557,14 +627,14 @@ export function ScreenPage() {
         )}
       </div>
 
-      {s.fixation && !s.ended && !s.grounding && <FixationPoint fix={s.fixation} />}
+      {v.fixation && !v.ended && !v.grounding && <FixationPoint fix={v.fixation} />}
 
       {/* Signals only from the client's own device; the screen on the therapist's computer sends none. */}
-      {ready && source === 'remote' && s.signals && !s.ended && <SignalLayer lang={lang} onSignal={sendSignal} />}
+      {ready && source === 'remote' && v.signals && !v.ended && <SignalLayer lang={lang} onSignal={sendSignal} />}
 
-      {!s.ended && (
+      {!v.ended && (
         <div className={`absolute bottom-6 left-0 right-0 text-center text-lg tracking-wide text-white/80 ${lang === 'hi' ? 'hi' : ''}`} style={{ textShadow: '0 1px 8px rgba(0,0,0,0.5)' }}>
-          {s.running === false && !s.grounding ? PAUSED[lang] : STAGE_INFO[s.stage].client[lang]}
+          {v.running === false && !v.grounding ? PAUSED[lang] : STAGE_INFO[v.stage].client[lang]}
         </div>
       )}
 
@@ -592,10 +662,14 @@ export function ScreenPage() {
         </div>
       )}
 
+      {!v.ended && voice.video && v.voice?.talking && <TherapistVideo stream={voice.video} />}
+
+      {!v.ended && <LiveBadge lang={lang} on={consoleOn} paused={v.running === false} below={chrome} />}
+
       {!ready && <TapToBegin onBegin={begin} overlay />}
 
       {/* Left full screen (Esc, or switched away): offer the way back, without hiding it. */}
-      {ready && canFull && !isFull && !s.ended && (
+      {ready && canFull && !isFull && !v.ended && (
         <button
           onClick={enterFullscreen}
           className="absolute bottom-16 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-white/90 px-5 py-2.5 font-semibold text-ink shadow-lg"
@@ -624,6 +698,41 @@ export function ScreenPage() {
           <Maximize className="h-4 w-4" /> Full screen
         </button>
       )}
+    </div>
+  )
+}
+
+/** The therapist's own camera, shown to the client as a small popup while the
+    therapist is speaking. Muted (their voice comes on the audio track already). */
+function TherapistVideo({ stream }: { stream: MediaStream }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    const v = ref.current
+    if (!v) return
+    v.srcObject = stream
+    void v.play().catch(() => {})
+  }, [stream])
+  return (
+    <div className="pointer-events-none absolute bottom-6 right-6 z-20 w-[min(34vw,320px)] overflow-hidden rounded-[22px] border border-white/15 bg-black shadow-2xl">
+      <video ref={ref} autoPlay playsInline muted className="aspect-[4/3] w-full -scale-x-100 object-cover" />
+    </div>
+  )
+}
+
+/** Whether the session is live: the therapist's console is connected and running. */
+function LiveBadge({ lang, on, paused, below }: { lang: 'en' | 'hi'; on: boolean; paused: boolean; below: boolean }) {
+  const [text, dot] = !on
+    ? [STATUS_TEXT.away, 'bg-amber-400 animate-pulse']
+    : paused
+      ? [STATUS_TEXT.paused, 'bg-amber-400']
+      : [STATUS_TEXT.live, 'bg-emerald-400']
+  return (
+    <div
+      role="status"
+      className={`pointer-events-none absolute right-4 z-10 flex items-center gap-2 rounded-full bg-black/40 px-3 py-1 text-xs font-semibold text-white/80 transition-[top] ${below ? 'top-16' : 'top-4'} ${lang === 'hi' ? 'hi' : ''}`}
+    >
+      <span className={`h-2 w-2 rounded-full ${dot}`} />
+      {text[lang]}
     </div>
   )
 }

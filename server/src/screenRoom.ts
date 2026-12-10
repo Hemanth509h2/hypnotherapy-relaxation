@@ -10,7 +10,10 @@ import type { Env } from './types'
    (kind "voice": the client's device asks to receive it, and says whether its own
    microphone is on). The camera video and the voices go directly between the two
    devices, never through here. Nothing is stored except the room's console key. The
-   hibernation API means idle rooms cost nothing. */
+   hibernation API means idle rooms cost nothing.
+
+   Client screens are told whether a console is connected (kind "console"), so they
+   can show that the session is live, and notice when the therapist has gone. */
 
 const MAX_MSG = 16_000
 const SIGNALS = new Set(['yes', 'pause'])
@@ -38,7 +41,10 @@ export class ScreenRoom extends DurableObject<Env> {
     }
     const [client, server] = Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(server, [role])
-    if (role === 'viewer') this.broadcast('console', JSON.stringify({ kind: 'hello' }))
+    if (role === 'viewer') {
+      this.broadcast('console', JSON.stringify({ kind: 'hello' }))
+      server.send(JSON.stringify({ kind: 'console', on: this.open('console').length > 0 }))
+    } else this.sendConsoleStatus()
     this.sendViewerCount()
     return new Response(null, { status: 101, webSocket: client })
   }
@@ -94,10 +100,12 @@ export class ScreenRoom extends DurableObject<Env> {
       /* already closed */
     }
     this.sendViewerCount()
+    if (this.ctx.getTags(ws).includes('console')) this.sendConsoleStatus()
   }
 
-  async webSocketError() {
+  async webSocketError(ws: WebSocket) {
     this.sendViewerCount()
+    if (this.ctx.getTags(ws).includes('console')) this.sendConsoleStatus()
   }
 
   private open(tag: string) {
@@ -112,6 +120,10 @@ export class ScreenRoom extends DurableObject<Env> {
         /* closing */
       }
     }
+  }
+
+  private sendConsoleStatus() {
+    this.broadcast('viewer', JSON.stringify({ kind: 'console', on: this.open('console').length > 0 }))
   }
 
   private sendViewerCount() {

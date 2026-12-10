@@ -42,7 +42,18 @@ export interface ScreenState {
   /** The therapist's voice (live mic and recorded blocks) is offered to the client's
       device. `room` changes whenever the console restarts, so the device connects again.
       `hear`: the therapist asks to hear the client (the client allows their mic). */
-  voice?: { room: string; hear?: boolean } | null
+  voice?: {
+    room: string
+    hear?: boolean
+    /** The therapist's own camera is being offered to the client (a 4th track). */
+    video?: boolean
+    /** The therapist is speaking right now (holding to speak, or mic live): the client
+        shows the therapist's video as a popup while this is true. */
+    talking?: boolean
+  } | null
+  /** A line for the client's device to speak aloud (TTS). `id` changes per line so the
+      same text is not spoken twice; null when nothing new is to be said. */
+  speak?: { id: string; text: string; lang: Lang } | null
   /** The console listens for client signals (tap = yes, hold = pause). */
   signals?: boolean
   /** Vibrate the client's phone (Android) at each exhale and on body prompts. */
@@ -67,6 +78,8 @@ type Msg =
   | { kind: 'hello' }
   | { kind: 'alive' }
   | { kind: 'viewers'; n: number }
+  /** Whether the therapist's console is there: from the relay, or a heartbeat on this computer. */
+  | { kind: 'console'; on: boolean }
   | { kind: 'signal'; sig: ClientSignal; at?: number }
   | RtcMsg
   | VoiceMsg
@@ -206,7 +219,7 @@ function relay(code: string, query: string, onMsg: (m: Msg) => void, onOpen?: (o
 
 // Changes the client should see at once; anything else (slow depth and volume
 // drift) is sent at most once a second.
-const IMPORTANT: (keyof ScreenState)[] = ['stage', 'grounding', 'ended', 'running', 'breathOn', 'breath', 'breathEpoch', 'backdrop', 'scene', 'lang', 'sound', 'breathPlan', 'haptics', 'pulse', 'fixation', 'pausedAt', 'camera', 'voice']
+const IMPORTANT: (keyof ScreenState)[] = ['stage', 'grounding', 'ended', 'running', 'breathOn', 'breath', 'breathEpoch', 'backdrop', 'scene', 'lang', 'sound', 'breathPlan', 'haptics', 'pulse', 'fixation', 'pausedAt', 'camera', 'voice', 'speak']
 
 /* ----------------------------------------------------------------- console */
 
@@ -290,7 +303,11 @@ export function screenSender(
       if (s) ch.postMessage({ kind: 'state', state: s } satisfies Msg)
     }
   }
-  const watch = setInterval(report, 2000)
+  // Tells a screen on this computer that the console is still open.
+  const watch = setInterval(() => {
+    report()
+    ch.postMessage({ kind: 'console', on: true } satisfies Msg)
+  }, 2000)
   return {
     send(state: ScreenState) {
       ch.postMessage({ kind: 'state', state } satisfies Msg)
@@ -304,9 +321,18 @@ export function screenSender(
     voice(m: VoiceMsg) {
       conn.send(JSON.stringify(m))
     },
+    /** The console is leaving (session page closed): screens show that the session
+        has ended, rather than the last picture, frozen. */
     close() {
       clearInterval(watch)
       clearTimeout(trailing)
+      const s = getState()
+      if (s && !s.ended) {
+        const fin: ScreenState = { ...s, ended: true, running: false }
+        ch.postMessage({ kind: 'state', state: fin } satisfies Msg)
+        conn.send(JSON.stringify({ kind: 'state', state: withTimes(fin, toServerTime) } satisfies Msg))
+      }
+      ch.postMessage({ kind: 'console', on: false } satisfies Msg)
       ch.close()
       conn.close()
     },
@@ -316,24 +342,47 @@ export function screenSender(
 /* ------------------------------------------------------------ client screen */
 
 /** Client screen side. With a code, also listens to the relay (any device). Returns
-    the cleanup function, which also carries `signal()` to answer the therapist. */
+    the cleanup function, which also carries `signal()` to answer the therapist.
+    `onConsole` reports whether the therapist's console is there (on this computer or
+    through the relay); it is called on every change. */
 export function screenReceiver(
   onState: (s: ScreenState, source: ScreenSource) => void,
   code?: string,
   onRelay?: (connected: boolean) => void,
   onRtc?: (m: RtcMsg) => void,
   onVoice?: (m: VoiceMsg) => void,
+  onConsole?: (on: boolean) => void,
 ) {
   const ch = new BroadcastChannel(NAME)
   let lastLocal = 0
+  // The console on this computer: its last state or heartbeat.
+  let localConsoleAt = 0
+  // The console through the relay, as the relay reports it.
+  let remoteConsole = false
+  let consoleOn: boolean | null = null
+  const reportConsole = () => {
+    const on = Date.now() - localConsoleAt < 6000 || remoteConsole
+    if (on !== consoleOn) {
+      consoleOn = on
+      onConsole?.(on)
+    }
+  }
   ch.onmessage = (e: MessageEvent<Msg>) => {
     if (e.data?.kind === 'state') {
       lastLocal = Date.now()
+      localConsoleAt = lastLocal
       onState(e.data.state, 'local')
+      reportConsole()
+    } else if (e.data?.kind === 'console') {
+      localConsoleAt = e.data.on ? Date.now() : 0
+      reportConsole()
     }
   }
   ch.postMessage({ kind: 'hello' } satisfies Msg)
-  const ping = setInterval(() => ch.postMessage({ kind: 'alive' } satisfies Msg), 2000)
+  const ping = setInterval(() => {
+    ch.postMessage({ kind: 'alive' } satisfies Msg)
+    reportConsole()
+  }, 2000)
 
   // Times arrive as server time; convert them with this device's clock offset.
   let lastRemote: ScreenState | null = null
@@ -348,13 +397,26 @@ export function screenReceiver(
         (m) => {
           if (m.kind === 'rtc') return onRtc?.(m)
           if (m.kind === 'voice') return onVoice?.(m)
+          if (m.kind === 'console') {
+            remoteConsole = m.on === true
+            return reportConsole()
+          }
           if (m.kind !== 'state') return
+          remoteConsole = true // a state comes only from a connected console
+          reportConsole()
           lastRemote = m.state
           // On the console's own computer the direct channel is exact: prefer it.
           if (Date.now() - lastLocal < 3000) return
           onState(withTimes(m.state, toLocalTime), 'remote')
         },
-        onRelay,
+        (open) => {
+          // Our own connection dropped: until it is back, the console can't be seen.
+          if (!open) {
+            remoteConsole = false
+            reportConsole()
+          }
+          onRelay?.(open)
+        },
       )
     : null
 

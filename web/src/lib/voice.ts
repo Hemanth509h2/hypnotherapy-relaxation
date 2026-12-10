@@ -51,6 +51,7 @@ interface Peer {
 export class ConsoleVoice {
   private peers = new Map<string, Peer>()
   private mic: MediaStream | null = null
+  private video: MediaStream | null = null
   private failed = false
   private hear = false
 
@@ -64,6 +65,15 @@ export class ConsoleVoice {
 
   private micTrack() {
     return this.mic?.getAudioTracks()[0] ?? null
+  }
+
+  private videoTrack() {
+    return this.video?.getVideoTracks()[0] ?? null
+  }
+
+  /** The therapist's own camera, shown to the client (as a popup while speaking). */
+  get videoStream() {
+    return this.video
   }
 
   private report() {
@@ -144,6 +154,11 @@ export class ConsoleVoice {
         await mic.sender.replaceTrack(this.micTrack())
       }
       if (back) back.direction = 'recvonly'
+      const vid = pc.getTransceivers()[3]
+      if (vid) {
+        vid.direction = 'sendonly'
+        await vid.sender.replaceTrack(this.videoTrack())
+      }
       await pc.setLocalDescription(await pc.createAnswer())
       await gathered(pc)
       if (this.peers.get(id) !== peer || !pc.localDescription) return
@@ -152,6 +167,36 @@ export class ConsoleVoice {
       this.failed = true
       this.drop(id)
     }
+  }
+
+  private async setVideoTrack(t: MediaStreamTrack | null) {
+    for (const p of this.peers.values()) {
+      try {
+        await p.pc.getTransceivers()[3]?.sender.replaceTrack(t)
+      } catch {}
+    }
+  }
+
+  /** Turn the therapist's camera on or off for every connected device. Returns the
+      stream (for a local self-view) or null. */
+  async setVideo(on: boolean): Promise<MediaStream | null> {
+    if (!on) {
+      await this.setVideoTrack(null)
+      for (const t of this.video?.getTracks() ?? []) t.stop()
+      this.video = null
+      return null
+    }
+    if (this.video) return this.video
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+    } catch {
+      return null
+    }
+    this.video = stream
+    stream.getVideoTracks()[0]?.addEventListener('ended', () => void this.setVideo(false))
+    await this.setVideoTrack(this.videoTrack())
+    return stream
   }
 
   private async setMicTrack(t: MediaStreamTrack | null) {
@@ -196,13 +241,23 @@ export class ConsoleVoice {
   close() {
     for (const id of [...this.peers.keys()]) this.drop(id)
     for (const t of this.mic?.getTracks() ?? []) t.stop()
+    for (const t of this.video?.getTracks() ?? []) t.stop()
     this.mic = null
+    this.video = null
   }
 }
 
 /* ------------------------------------------------------------- client side */
 
 export type ClientVoiceStatus = 'off' | 'connecting' | 'on' | 'failed'
+
+// The therapist's voice on the client's device: raised, then evened out by a
+// compressor so quiet words carry and loud ones don't clip, over the nature sound.
+const VOICE_BOOST = 2.8
+// Received speech sits around -35 to -20 dBFS; silence (with noise suppression) well below -60.
+const SPEAKING_DB = -50
+// Words with short gaps count as one stretch of speaking.
+const SPEAKING_HOLD_MS = 700
 
 export class ClientVoice {
   private pc: RTCPeerConnection | null = null
@@ -212,6 +267,10 @@ export class ClientVoice {
   private retries = 0
   private retryTimer: ReturnType<typeof setTimeout> | undefined
   private sinks: { el: HTMLAudioElement; node?: AudioNode }[] = []
+  private bus: { ctx: AudioContext; input: GainNode; meter: AnalyserNode } | null = null
+  private meterTimer: ReturnType<typeof setInterval> | undefined
+  private lastVoiceAt = 0
+  private speaking = false
 
   constructor(
     private send: (m: VoiceMsg) => void,
@@ -219,7 +278,58 @@ export class ClientVoice {
     private ctx: () => AudioContext | null,
     private onStatus: (s: ClientVoiceStatus) => void,
     private onMic: (s: MicStatus) => void,
+    /** The therapist is speaking (live or recorded): the page dips the nature sound and video. */
+    private onSpeaking?: (on: boolean) => void,
+    /** The therapist's own camera (null when off): shown as a popup while they speak. */
+    private onVideo?: (s: MediaStream | null) => void,
   ) {}
+
+  /** Boost, then compressor, then the speakers; a meter listens before the boost. */
+  private voiceBus(ctx: AudioContext) {
+    if (this.bus?.ctx === ctx) return this.bus.input
+    const input = ctx.createGain()
+    const boost = ctx.createGain()
+    boost.gain.value = VOICE_BOOST
+    const comp = ctx.createDynamicsCompressor()
+    comp.threshold.value = -20
+    comp.knee.value = 6
+    comp.ratio.value = 8
+    comp.attack.value = 0.003
+    comp.release.value = 0.2
+    const meter = ctx.createAnalyser()
+    meter.fftSize = 1024
+    input.connect(boost).connect(comp).connect(ctx.destination)
+    input.connect(meter)
+    this.bus = { ctx, input, meter }
+    return input
+  }
+
+  private setSpeaking(on: boolean) {
+    if (on === this.speaking) return
+    this.speaking = on
+    this.onSpeaking?.(on)
+  }
+
+  private startMeter() {
+    if (this.meterTimer || !this.bus) return
+    const buf = new Float32Array(this.bus.meter.fftSize)
+    this.meterTimer = setInterval(() => {
+      if (!this.bus) return
+      this.bus.meter.getFloatTimeDomainData(buf)
+      let sum = 0
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i]
+      const db = 10 * Math.log10(sum / buf.length + 1e-12)
+      const now = Date.now()
+      if (db > SPEAKING_DB) this.lastVoiceAt = now
+      this.setSpeaking(now - this.lastVoiceAt < SPEAKING_HOLD_MS)
+    }, 60)
+  }
+
+  private stopMeter() {
+    clearInterval(this.meterTimer)
+    this.meterTimer = undefined
+    this.setSpeaking(false)
+  }
 
   get on() {
     return !!this.pc
@@ -241,8 +351,11 @@ export class ClientVoice {
     // The client's mic: silent until they allow it; switched on without reconnecting.
     const mine = this.mic?.getAudioTracks()[0]
     this.back = mine ? pc.addTransceiver(mine, { direction: 'sendonly' }) : pc.addTransceiver('audio', { direction: 'sendonly' })
+    pc.addTransceiver('video', { direction: 'recvonly' }) // the therapist's camera
     pc.ontrack = (e) => {
-      if (pc.getTransceivers().indexOf(e.transceiver) < 2) this.play(e.track)
+      const i = pc.getTransceivers().indexOf(e.transceiver)
+      if (i < 2) this.play(e.track)
+      else if (i === 3) this.onVideo?.(e.streams[0] ?? new MediaStream([e.track]))
     }
     pc.onconnectionstatechange = () => {
       if (this.pc !== pc) return
@@ -328,7 +441,8 @@ export class ClientVoice {
       try {
         el.muted = true
         node = ctx.createMediaStreamSource(stream)
-        node.connect(ctx.destination)
+        node.connect(this.voiceBus(ctx))
+        this.startMeter()
       } catch {
         el.muted = false
         node = undefined
@@ -343,6 +457,8 @@ export class ClientVoice {
     this.pc?.close()
     this.pc = null
     this.back = null
+    this.onVideo?.(null)
+    this.stopMeter()
     for (const s of this.sinks) {
       s.node?.disconnect()
       s.el.pause()

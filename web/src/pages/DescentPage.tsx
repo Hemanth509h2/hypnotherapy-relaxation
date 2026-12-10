@@ -14,6 +14,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Ambient, DEFAULT_SCENE, SCENE_BY_KEY, sceneLevels, type Layer, type Levels } from '../audio/ambient'
 import { liveContext } from '../audio/live'
+import { randomId } from '../lib/camera'
+import { staadCancel, staadSpeak, voiceLanguageFor } from '../lib/voice/staadVoice'
 import { AfterSession } from '../components/AfterSession'
 import { BackdropPicker } from '../components/BackdropPicker'
 import { BreathPacer } from '../components/BreathPacer'
@@ -73,6 +75,7 @@ interface Setup {
   haptics: boolean
   script: string
   lang: Lang
+  speakAloud: boolean
 }
 
 function plan(lengthMin: number): Record<Stage, number> {
@@ -97,6 +100,7 @@ export function DescentPage() {
     haptics: true,
     script: '',
     lang: 'en',
+    speakAloud: false,
   })
   const [result, setResult] = useState<{ log: SessionLog; summary: Record<string, unknown> } | null>(null)
 
@@ -212,6 +216,13 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
                 ))}
               </select>
               {setup.script && <p className="mt-1 text-xs text-muted">{SCRIPT_BY_KEY[setup.script].note} You can switch scripts during the session.</p>}
+              <label className="mt-3 flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-0.5" checked={setup.speakAloud} onChange={(e) => set({ speakAloud: e.target.checked })} />
+                <span>
+                  Speak the quick lines aloud (text-to-speech)
+                  <span className="block text-xs text-muted">The computer reads the body prompts and quick lines, on the console and on the client’s screen. A first draft: listen before using it with a client.</span>
+                </span>
+              </label>
             </div>
           </div>
 
@@ -280,11 +291,7 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
               backdrop={setup.backdrop}
               onBackdrop={(b) => {
                 saveBackdrop(b)
-                const hasSound = b.kind === 'file' && b.sound
-                set({
-                  backdrop: b,
-                  scene: hasSound ? (setup.scene === DEFAULT_SCENE ? 'none' : setup.scene) : setup.scene === 'none' ? DEFAULT_SCENE : setup.scene,
-                })
+                set({ backdrop: b })
               }}
               scene={setup.scene}
               onScene={(scene) => set({ scene })}
@@ -374,6 +381,8 @@ interface Runtime {
   senseIdx: Record<Sense, number>
   senseLast: Record<Sense, number> // elapsed seconds when each sense was last prompted
   say: Say | null
+  speak: { id: string; text: string; lang: Lang } | null
+  speakAloud: boolean
   signals: SignalNote[]
   imageryEarly: number // Date.now() until which the "not deep yet" note shows
   camera: { want: boolean; room: string } | null
@@ -413,6 +422,8 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
     senseIdx: { see: 0, hear: 0, feel: 0 },
     senseLast: { see: 0, hear: 0, feel: 0 },
     say: null,
+    speak: null,
+    speakAloud: false,
     signals: [],
     imageryEarly: 0,
     camera: null,
@@ -464,7 +475,8 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
       fixation: s.fixation,
       pausedAt: s.pausedAt,
       camera: s.camera,
-      voice: screenVoice(),
+      voice: { ...screenVoice(), talking: s.dip },
+      speak: s.speak,
       grounding: s.grounding,
       running: !s.paused,
       ended: false,
@@ -475,6 +487,11 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
 
   const say = (label: string, text: string, ms = SAY_MS) => {
     rt.current.say = { label, text, until: Date.now() + ms }
+    if (rt.current.speakAloud && text.trim()) {
+      // The client's device speaks it; the console speaks it too, for the room.
+      rt.current.speak = { id: randomId(), text, lang }
+      staadSpeak({ text, language: voiceLanguageFor(lang), type: 'instruction' })
+    }
   }
 
   /** Pause holds everything still; Resume shifts every shared timeline by the pause,
@@ -578,6 +595,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
     const ctx = liveContext()
     ambient.current = new Ambient(ctx, ctx.destination, sceneLevels(setup.scene))
     ambient.current.setDepth(0.05, ctx.currentTime, 1)
+    rt.current.speakAloud = setup.speakAloud
     sender.current = screenSender(
       screenState,
       setScreenOpen,
@@ -605,6 +623,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
     return () => {
       ambient.current?.stop()
       sender.current?.close()
+      staadCancel()
       log.current.stopAutosave()
       void log.current.save()
     }
