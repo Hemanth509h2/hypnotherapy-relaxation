@@ -1,7 +1,28 @@
-import { BLOCKS, PROTOCOL_BY_KEY, estimateSpeechS } from '../data/protocols'
+import { BLOCKS, PROTOCOL_BY_KEY, estimateSpeechS, type BlockDef } from '../data/protocols'
 import { recKey } from './recordings'
 import type { Lang, Stage } from './stages'
 import type { JourneyPlan, PlanBlock, Recording } from './types'
+
+/** The step a plan entry stands for: the therapist's own words, or the library block. */
+export function blockDef(b: PlanBlock | undefined): BlockDef | undefined {
+  if (!b) return undefined
+  const c = b.custom
+  if (!c) return BLOCKS[b.key]
+  const lib = c.from ? BLOCKS[c.from] : undefined
+  return {
+    key: b.key,
+    title: c.title || 'Untitled step',
+    stage: c.stage,
+    kind: 'standard',
+    group: lib?.group ?? 'common',
+    pauseAfterS: b.pauseAfterS,
+    cue: { en: [c.text], hi: [c.text] },
+    script: { en: c.text, hi: c.text },
+    video: c.video,
+  }
+}
+
+export const newCustomKey = () => `custom.${Math.random().toString(36).slice(2, 10)}`
 
 export function planFromProtocol(protocolKey: string): JourneyPlan {
   const p = PROTOCOL_BY_KEY[protocolKey]
@@ -14,7 +35,7 @@ export function planFromProtocol(protocolKey: string): JourneyPlan {
 
 /** Length of one block: the recording if there is one, otherwise a reading estimate. */
 export function blockSeconds(b: PlanBlock, lang: Lang, recs: Map<string, Recording>) {
-  const def = BLOCKS[b.key]
+  const def = blockDef(b)
   if (!def) return 0
   const r = recs.get(recKey(b.key, lang))
   return (r ? r.duration_s : estimateSpeechS(def.script[lang], lang)) + b.pauseAfterS
@@ -27,7 +48,7 @@ export function planSeconds(plan: JourneyPlan, lang: Lang, recs: Map<string, Rec
 export function stageSeconds(plan: JourneyPlan, lang: Lang, recs: Map<string, Recording>): Record<Stage, number> {
   const out: Record<Stage, number> = { alert: 0, relaxed: 0, deep: 0, return: 0 }
   for (const b of plan.blocks) {
-    const def = BLOCKS[b.key]
+    const def = blockDef(b)
     if (def) out[def.stage] += blockSeconds(b, lang, recs)
   }
   out.alert += plan.leadInS
@@ -35,5 +56,5 @@ export function stageSeconds(plan: JourneyPlan, lang: Lang, recs: Map<string, Re
 }
 
 export function missingRecordings(plan: JourneyPlan, lang: Lang, recs: Map<string, Recording>) {
-  return plan.blocks.filter((b) => BLOCKS[b.key] && !recs.get(recKey(b.key, lang))).map((b) => BLOCKS[b.key])
+  return plan.blocks.filter((b) => blockDef(b) && !recs.get(recKey(b.key, lang))).map((b) => blockDef(b)!)
 }

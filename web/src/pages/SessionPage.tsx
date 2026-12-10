@@ -43,9 +43,9 @@ function describe(e: SessionEvent) {
       return `${label} for ${e.seconds} s`
     case 'block':
     case 'live':
-      return `${label}: ${BLOCKS[e.key as string]?.title ?? e.key}`
+      return `${label}: ${BLOCKS[e.key as string]?.title ?? (e.title as string) ?? e.key}`
     case 'skip':
-      return `${label} to ${BLOCKS[e.to as string]?.title ?? e.to}`
+      return `${label} to ${BLOCKS[e.to as string]?.title ?? (e.title as string) ?? e.to}`
     case 'ground':
       return `${label}${e.atStage ? ` from ${STAGE_INFO[e.atStage as Stage]?.label}` : ''}`
     case 'autopilot':

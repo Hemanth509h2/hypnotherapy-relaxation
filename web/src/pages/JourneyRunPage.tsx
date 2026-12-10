@@ -15,11 +15,11 @@ import { StageMap } from '../components/StageMap'
 import { StressRating } from '../components/StressRating'
 import { ClientScreenLink } from '../components/ClientScreenLink'
 import { Button, ErrorNote, PageHeader, Pill, Spinner } from '../components/ui'
-import { BLOCKS, GROUNDING_SCRIPT, fillScript, type BlockDef } from '../data/protocols'
+import { GROUNDING_SCRIPT, fillScript, type BlockDef } from '../data/protocols'
 import { api, fetchAudio } from '../lib/api'
 import { backdropLabel, loadBackdrop, type Backdrop } from '../lib/backdrop'
 import { firstName, mmss } from '../lib/format'
-import { planSeconds, stageSeconds } from '../lib/journey'
+import { blockDef, planSeconds, stageSeconds } from '../lib/journey'
 import { recKey, useRecordings } from '../lib/recordings'
 import { openScreenWindow, screenSender, type ScreenState } from '../lib/screenChannel'
 import { randomId } from '../lib/camera'
@@ -92,7 +92,7 @@ export function JourneyRunPage() {
   }
 
   const recorded = journey.plan.blocks.filter((b) => recs.map.get(recKey(b.key, lang))).length
-  const withVideo = journey.plan.blocks.filter((b) => BLOCKS[b.key]?.video).length
+  const withVideo = journey.plan.blocks.filter((b) => blockDef(b)?.video).length
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
@@ -176,7 +176,7 @@ function LivePlayer({
   onEnd: (log: SessionLog, summary: Record<string, unknown>) => void
 }) {
   const lang = journey.language
-  const blocks = useMemo(() => journey.plan.blocks.filter((b) => BLOCKS[b.key]), [journey])
+  const blocks = useMemo(() => journey.plan.blocks.filter((b) => blockDef(b)), [journey])
   const [idx, setIdx] = useState(0)
   const [status, setStatus] = useState<Status>('loading')
   const [paused, setPaused] = useState(false)
@@ -230,8 +230,8 @@ function LivePlayer({
   }
 
   const vars = { name: client ? firstName(client) : undefined, safePlace: client?.safe_place }
-  const cur: BlockDef | undefined = BLOCKS[blocks[idx]?.key]
-  const next: BlockDef | undefined = BLOCKS[blocks[idx + 1]?.key]
+  const cur: BlockDef | undefined = blockDef(blocks[idx])
+  const next: BlockDef | undefined = blockDef(blocks[idx + 1])
 
   const screenState = useCallback((): ScreenState => {
     const l = live.current
@@ -310,7 +310,7 @@ function LivePlayer({
       for (let i = from; i < blocks.length; i++) {
         if (!alive()) return
         const b = blocks[i]
-        const def = BLOCKS[b.key]
+        const def = blockDef(b)!
         setIdx(i)
         staadCancel()
         live.current.stage = def.stage
@@ -322,7 +322,7 @@ function LivePlayer({
         const buf = buffers.current.get(b.key)
         if (buf) {
           setStatus('voice')
-          log.current.log('block', { key: b.key, recorded: true })
+          log.current.log('block', { key: b.key, title: def.title, recorded: true })
           ambient.current?.duck(0.45, undefined, 0.25)
           live.current.voice = true
           push()
@@ -336,7 +336,7 @@ function LivePlayer({
           push()
         } else {
           setStatus('live')
-          log.current.log('live', { key: b.key })
+          log.current.log('live', { key: b.key, title: def.title })
           if (readAloud) {
             // Read the step once; the clip keeps looping until you move on.
             const { text, vlang } = spokenText(def, stepLangRef.current, lang, { name: client ? firstName(client) : undefined, safePlace: client?.safe_place })
@@ -381,7 +381,7 @@ function LivePlayer({
         try {
           buffers.current.set(b.key, await ctx.decodeAudioData(await fetchAudio(`/api/recordings/${r.id}/audio`)))
         } catch {
-          setError(`“${BLOCKS[b.key].title}” could not be loaded; you will speak it live.`)
+          setError(`“${blockDef(b)!.title}” could not be loaded; you will speak it live.`)
         }
         n++
         if (!cancelled) setLoadMsg(`Loading your recordings… ${n} of ${toLoad.length}`)
@@ -451,7 +451,7 @@ function LivePlayer({
     liveDone.current = () => {}
     if (to > idx) {
       counts.current.skipped++
-      log.current.log('skip', { from: blocks[idx].key, to: blocks[to].key })
+      log.current.log('skip', { from: blocks[idx].key, to: blocks[to].key, title: blockDef(blocks[to])!.title })
     }
     if (paused) togglePause()
     void runFrom(to)
@@ -517,8 +517,8 @@ function LivePlayer({
 
   const stage = cur?.stage ?? 'return'
   const durations = stageSeconds(journey.plan, lang, recs)
-  const before = blocks.slice(0, idx).reduce((a, b) => a + (BLOCKS[b.key].stage === stage ? 1 : 0), 0)
-  const inStage = blocks.filter((b) => BLOCKS[b.key].stage === stage).length || 1
+  const before = blocks.slice(0, idx).reduce((a, b) => a + (blockDef(b)!.stage === stage ? 1 : 0), 0)
+  const inStage = blocks.filter((b) => blockDef(b)!.stage === stage).length || 1
 
   return (
     <div className="space-y-5">
@@ -655,7 +655,7 @@ function LivePlayer({
             </div>
             <ol className="max-h-[420px] space-y-0.5 overflow-y-auto pr-1">
               {blocks.map((b, i) => {
-                const d = BLOCKS[b.key]
+                const d = blockDef(b)!
                 const on = i === idx
                 return (
                   <li key={`${b.key}-${i}`}>

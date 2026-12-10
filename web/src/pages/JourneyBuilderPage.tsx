@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Headphones, Mic, Play, Plus, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, GripVertical, Headphones, Mic, PenLine, Play, Plus, RotateCcw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { BlockRecorder } from '../components/BlockRecorder'
@@ -8,10 +8,10 @@ import { Button, ErrorNote, PageHeader, Pill, Spinner } from '../components/ui'
 import { BLOCK_LIST, BLOCKS, GROUP_NAME, PROTOCOL_BY_KEY, PROTOCOLS, fillScript } from '../data/protocols'
 import { api } from '../lib/api'
 import { firstName, mmss } from '../lib/format'
-import { blockSeconds, missingRecordings, planFromProtocol, planSeconds, stageSeconds } from '../lib/journey'
+import { blockDef, blockSeconds, missingRecordings, newCustomKey, planFromProtocol, planSeconds, stageSeconds } from '../lib/journey'
 import { recKey, useRecordings } from '../lib/recordings'
-import { LANG_NAME, STAGE_INFO, type Lang } from '../lib/stages'
-import type { Client, Journey, JourneyPlan } from '../lib/types'
+import { LANG_NAME, STAGE_INFO, STAGES, type Lang, type Stage } from '../lib/stages'
+import type { Client, CustomStep, Journey, JourneyPlan, PlanBlock } from '../lib/types'
 
 /** The session builder: a protocol's blocks, in order, for one client. */
 export function JourneyBuilderPage() {
@@ -28,6 +28,8 @@ export function JourneyBuilderPage() {
   const [open, setOpen] = useState<number | null>(null)
   const [recording, setRecording] = useState<string | null>(null)
   const [adding, setAdding] = useState('')
+  const [editing, setEditing] = useState<{ at: number; draft: CustomStep } | null>(null)
+  const [drag, setDrag] = useState<{ from: number; over: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -69,6 +71,53 @@ export function JourneyBuilderPage() {
     if (j < 0 || j >= b.length) return
     ;[b[i], b[j]] = [b[j], b[i]]
     change({ ...plan, blocks: b })
+    setOpen(null)
+    setEditing(null)
+  }
+  /** Move block `from` so it lands at position `to`. */
+  const moveTo = (from: number, to: number) => {
+    if (from === to) return
+    const b = [...plan.blocks]
+    const [x] = b.splice(from, 1)
+    b.splice(to, 0, x)
+    change({ ...plan, blocks: b })
+    setOpen(null)
+    setEditing(null)
+  }
+  /** Where a new block of this stage most likely belongs: before the closing blocks. */
+  const insertAt = (stage: Stage) => {
+    if (stage === 'return') return plan.blocks.length
+    const firstReturn = plan.blocks.findIndex((x) => blockDef(x)?.stage === 'return')
+    return firstReturn >= 0 ? firstReturn : plan.blocks.length
+  }
+  const startEdit = (i: number) => {
+    const b = plan.blocks[i]
+    const def = blockDef(b)!
+    setOpen(i)
+    setEditing({
+      at: i,
+      draft: b.custom ?? { title: def.title, stage: def.stage, text: def.script[lang], video: def.video, from: b.key },
+    })
+  }
+  const saveEdit = () => {
+    if (!editing) return
+    const d = { ...editing.draft, title: editing.draft.title.trim(), text: editing.draft.text.trim() }
+    const blocks = plan.blocks.map((b, k): PlanBlock =>
+      // A library step that is reworded becomes this journey's own step, with its own recording.
+      k === editing.at ? { key: b.custom ? b.key : newCustomKey(), pauseAfterS: b.pauseAfterS, custom: d } : b,
+    )
+    change({ ...plan, blocks })
+    setEditing(null)
+  }
+  const writeNew = () => {
+    const stage: Stage = 'deep'
+    const at = insertAt(stage)
+    const draft: CustomStep = { title: '', stage, text: '' }
+    const blocks = [...plan.blocks]
+    blocks.splice(at, 0, { key: newCustomKey(), pauseAfterS: 6, custom: draft })
+    change({ ...plan, blocks })
+    setOpen(at)
+    setEditing({ at, draft })
   }
   const missing = missingRecordings(plan, lang, recs.map)
   const total = planSeconds(plan, lang, recs.map)
@@ -99,7 +148,7 @@ export function JourneyBuilderPage() {
       <PageHeader
         eyebrow={protocol?.title ?? 'Journey'}
         title={id ? 'Edit journey' : 'Build a journey'}
-        sub="Change the order, leave blocks out, or add any block from the library. The length updates as you record."
+        sub="Drag steps to change the order, reword any step, write your own, or add one from the library. The length updates as you record."
         actions={
           <>
             <Button variant="secondary" busy={busy} onClick={() => save()} disabled={!dirty && !!id}>
@@ -159,13 +208,43 @@ export function JourneyBuilderPage() {
           <div className="rs-card relative px-2 py-2">
             {plan.blocks.length > 1 && <span className="absolute bottom-8 left-[35px] top-8 w-px bg-line" aria-hidden="true" />}
             {plan.blocks.map((b, i) => {
-              const def = BLOCKS[b.key]
+              const def = blockDef(b)
               if (!def) return null
               const rec = recs.map.get(recKey(b.key, lang))
               const personal = def.kind === 'personal'
+              const isEditing = editing?.at === i
               return (
-                <div key={`${b.key}-${i}`} className={`relative rounded-2xl px-3 py-2.5 transition ${open === i ? 'bg-paper' : 'hover:bg-paper/60'}`}>
+                <div
+                  key={`${b.key}-${i}`}
+                  onDragOver={(e) => {
+                    if (!drag) return
+                    e.preventDefault()
+                    if (drag.over !== i) setDrag({ ...drag, over: i })
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    if (drag) moveTo(drag.from, i)
+                    setDrag(null)
+                  }}
+                  className={`relative rounded-2xl px-3 py-2.5 transition ${open === i ? 'bg-paper' : 'hover:bg-paper/60'} ${
+                    drag?.from === i ? 'opacity-40' : ''
+                  } ${drag && drag.over === i && drag.from !== i ? (drag.from < i ? 'shadow-[inset_0_-3px_0_var(--color-brand)]' : 'shadow-[inset_0_3px_0_var(--color-brand)]') : ''}`}
+                >
                   <div className="flex items-center gap-3">
+                    <span
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = 'move'
+                        e.dataTransfer.setData('text/plain', String(i))
+                        setDrag({ from: i, over: i })
+                      }}
+                      onDragEnd={() => setDrag(null)}
+                      title="Drag to move"
+                      aria-hidden="true"
+                      className="-ml-1 hidden cursor-grab text-faint hover:text-ink active:cursor-grabbing sm:block"
+                    >
+                      <GripVertical className="h-4 w-4" />
+                    </span>
                     <span
                       className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold text-white ring-4 ring-surface"
                       style={{ background: STAGE_INFO[def.stage].color }}
@@ -173,10 +252,11 @@ export function JourneyBuilderPage() {
                     >
                       {i + 1}
                     </span>
-                    <button className="min-w-0 flex-1 text-left" onClick={() => setOpen(open === i ? null : i)}>
+                    <button className="min-w-0 flex-1 text-left" onClick={() => { setOpen(open === i ? null : i); setEditing(null) }}>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold">{def.title}</span>
                         {personal && <Pill color="var(--color-return)">personal</Pill>}
+                        {b.custom && <Pill color="var(--color-brand)">{b.custom.from ? 'reworded' : 'your step'}</Pill>}
                       </div>
                       <div className="text-xs text-muted">
                         {STAGE_INFO[def.stage].label} · about {mmss(blockSeconds(b, lang, recs.map))} with the pause
@@ -199,12 +279,40 @@ export function JourneyBuilderPage() {
                     <div className="flex">
                       <IconBtn label="Move up" onClick={() => move(i, -1)} disabled={i === 0}><ArrowUp className="h-4 w-4" /></IconBtn>
                       <IconBtn label="Move down" onClick={() => move(i, 1)} disabled={i === plan.blocks.length - 1}><ArrowDown className="h-4 w-4" /></IconBtn>
-                      <IconBtn label="Remove" onClick={() => change({ ...plan, blocks: plan.blocks.filter((_, k) => k !== i) })}><X className="h-4 w-4" /></IconBtn>
+                      <IconBtn label="Remove" onClick={() => { change({ ...plan, blocks: plan.blocks.filter((_, k) => k !== i) }); setOpen(null); setEditing(null) }}><X className="h-4 w-4" /></IconBtn>
                     </div>
                   </div>
-                  {open === i && (
+                  {open === i && isEditing && editing && (
+                    <StepEditor
+                      draft={editing.draft}
+                      lang={lang}
+                      recorded={!!rec && !!b.custom}
+                      onChange={(draft) => setEditing({ ...editing, draft })}
+                      onSave={saveEdit}
+                      onCancel={() => {
+                        // A new step left empty is taken out again.
+                        if (b.custom && !b.custom.text) change({ ...plan, blocks: plan.blocks.filter((_, k) => k !== i) })
+                        setEditing(null)
+                      }}
+                    />
+                  )}
+                  {open === i && !isEditing && (
                     <div className="mb-1 ml-11 mt-3 space-y-4 rounded-2xl border border-line bg-surface p-5 text-sm">
                       {def.caution && <p className="text-danger">{def.caution}</p>}
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="secondary" onClick={() => startEdit(i)}>
+                          <PenLine className="h-3.5 w-3.5" /> Edit the words
+                        </Button>
+                        {b.custom?.from && BLOCKS[b.custom.from] && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => change({ ...plan, blocks: plan.blocks.map((x, k) => (k === i ? { key: b.custom!.from!, pauseAfterS: x.pauseAfterS } : x)) })}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" /> Back to the library words
+                          </Button>
+                        )}
+                      </div>
                       <div>
                         <div className="rs-label">Cue card</div>
                         <ul className={lang === 'hi' ? 'hi' : ''}>
@@ -268,17 +376,16 @@ export function JourneyBuilderPage() {
                   // Add before the closing blocks, so it lands where it is most likely wanted.
                   const blocks = [...plan.blocks]
                   const def = BLOCKS[adding]
-                  let at = blocks.length
-                  if (def.stage !== 'return') {
-                    const firstReturn = blocks.findIndex((x) => BLOCKS[x.key]?.stage === 'return')
-                    if (firstReturn >= 0) at = firstReturn
-                  }
-                  blocks.splice(at, 0, { key: adding, pauseAfterS: def.pauseAfterS })
+                  blocks.splice(insertAt(def.stage), 0, { key: adding, pauseAfterS: def.pauseAfterS })
                   change({ ...plan, blocks })
                   setAdding('')
                 }}
               >
                 <Plus className="h-4 w-4" /> Add
+              </Button>
+              <span className="px-1 text-xs font-semibold text-faint">or</span>
+              <Button variant="secondary" onClick={writeNew}>
+                <PenLine className="h-4 w-4" /> Write your own step
               </Button>
             </div>
           </div>
@@ -309,7 +416,7 @@ export function JourneyBuilderPage() {
                 </ul>
               </>
             )}
-            {!client && plan.blocks.some((b) => BLOCKS[b.key]?.kind === 'personal') && (
+            {!client && plan.blocks.some((b) => blockDef(b)?.kind === 'personal') && (
               <p className="mt-3 text-muted">Choose a client to record the personal parts (their name and safe place).</p>
             )}
           </div>
@@ -318,7 +425,7 @@ export function JourneyBuilderPage() {
 
       {recording && (
         <BlockRecorder
-          block={BLOCKS[recording]}
+          block={blockDef(plan.blocks.find((x) => x.key === recording))!}
           lang={lang}
           client={client}
           existing={recs.map.get(recKey(recording, lang))}
@@ -338,5 +445,69 @@ function IconBtn({ children, label, onClick, disabled }: { children: React.React
     <button aria-label={label} title={label} onClick={onClick} disabled={disabled} className="rounded-full p-1.5 text-muted transition hover:bg-sand hover:text-ink disabled:opacity-30">
       {children}
     </button>
+  )
+}
+
+/** Write or reword one step: its name, its stage and the words you will say. */
+function StepEditor({
+  draft,
+  lang,
+  recorded,
+  onChange,
+  onSave,
+  onCancel,
+}: {
+  draft: CustomStep
+  lang: Lang
+  recorded: boolean
+  onChange: (d: CustomStep) => void
+  onSave: () => void
+  onCancel: () => void
+}) {
+  return (
+    <div className="mb-1 ml-11 mt-3 space-y-4 rounded-2xl border border-line bg-surface p-5 text-sm">
+      <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
+        <div>
+          <label className="rs-label" htmlFor="st-title">Name of the step</label>
+          <input
+            id="st-title"
+            className="rs-field"
+            placeholder="For example: Warm light in the hands"
+            value={draft.title}
+            onChange={(e) => onChange({ ...draft, title: e.target.value })}
+            autoFocus
+          />
+        </div>
+        <div>
+          <label className="rs-label" htmlFor="st-stage">Stage</label>
+          <select id="st-stage" className="rs-field" value={draft.stage} onChange={(e) => onChange({ ...draft, stage: e.target.value as Stage })}>
+            {STAGES.map((st) => (
+              <option key={st} value={st}>{STAGE_INFO[st].label}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div>
+        <label className="rs-label" htmlFor="st-text">What you will say ({LANG_NAME[lang]})</label>
+        <textarea
+          id="st-text"
+          rows={5}
+          className={`rs-field leading-relaxed ${lang === 'hi' ? 'hi' : ''}`}
+          placeholder="Write it as you would say it. {name} and {safePlace} are filled in from the client's record."
+          value={draft.text}
+          onChange={(e) => onChange({ ...draft, text: e.target.value })}
+        />
+        <p className="mt-1.5 text-xs text-muted">
+          In session it is read aloud by the computer until you record it in your own voice.
+          {recorded && ' This step is already recorded: record it again if you change the words.'}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={onSave} disabled={!draft.text.trim()}>
+          <Check className="h-3.5 w-3.5" /> Save step
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+      </div>
+    </div>
   )
 }

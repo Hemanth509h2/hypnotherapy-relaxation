@@ -6,11 +6,10 @@ import { Link, useParams } from 'react-router'
 import { encodeMp3, renderJourney, type RenderBlock } from '../audio/render'
 import { BlockRecorder } from '../components/BlockRecorder'
 import { Button, ErrorNote, PageHeader, Spinner } from '../components/ui'
-import { BLOCKS } from '../data/protocols'
 import { api, fetchAudio } from '../lib/api'
 import { usePublicBase } from '../lib/auth'
 import { bytes, firstName, mmss } from '../lib/format'
-import { missingRecordings, planSeconds } from '../lib/journey'
+import { blockDef, missingRecordings, planSeconds } from '../lib/journey'
 import { recKey, useRecordings } from '../lib/recordings'
 import { LANG_NAME } from '../lib/stages'
 import type { Client, Journey } from '../lib/types'
@@ -55,7 +54,7 @@ export function HomeAudioPage() {
       for (const b of journey.plan.blocks) {
         const r = recs.map.get(recKey(b.key, lang))!
         if (!cache.has(r.id)) cache.set(r.id, await fetchAudio(`/api/recordings/${r.id}/audio`))
-        blocks.push({ audio: cache.get(r.id)!, stage: BLOCKS[b.key].stage, pauseAfterS: b.pauseAfterS })
+        blocks.push({ audio: cache.get(r.id)!, stage: blockDef(b)!.stage, pauseAfterS: b.pauseAfterS })
       }
       const buf = await renderJourney({ blocks, scene: 'none', leadInS: journey.plan.leadInS }, (msg) =>
         setStep({ kind: 'working', msg }),
@@ -220,7 +219,7 @@ export function HomeAudioPage() {
       </div>
       {recording && (
         <BlockRecorder
-          block={BLOCKS[recording]}
+          block={blockDef(journey.plan.blocks.find((x) => x.key === recording))!}
           lang={lang}
           client={client}
           onClose={() => setRecording(null)}

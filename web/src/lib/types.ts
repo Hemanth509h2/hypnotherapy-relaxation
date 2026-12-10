@@ -1,3 +1,4 @@
+import type { Stage } from './stages'
 import type { Lang } from './stages'
 
 export interface Me {
@@ -35,6 +36,19 @@ export interface Recording {
 export interface PlanBlock {
   key: string
   pauseAfterS: number
+  /** A step the therapist wrote (or a library step they reworded) for this
+      journey. Its key is "custom.<id>", so its recording is its own. */
+  custom?: CustomStep
+}
+
+export interface CustomStep {
+  title: string
+  stage: Stage
+  /** The words, in the journey's language. */
+  text: string
+  /** Kept from the library step it was made from. */
+  video?: string
+  from?: string
 }
 
 export interface JourneyPlan {
