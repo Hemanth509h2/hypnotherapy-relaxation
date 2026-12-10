@@ -1,6 +1,6 @@
-import { ArrowDown, ArrowUp, Check, Headphones, Mic, Play, Plus, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Headphones, Mic, Play, Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { SOUND_SCENES } from '../audio/ambient'
 import { BlockRecorder } from '../components/BlockRecorder'
 import { ClientPicker } from '../components/ClientPicker'
@@ -94,7 +94,11 @@ export function JourneyBuilderPage() {
 
   return (
     <>
+      <Link to="/journeys" className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-ink">
+        <ArrowLeft className="h-4 w-4" /> Guided Journeys
+      </Link>
       <PageHeader
+        eyebrow={protocol?.title ?? 'Journey'}
         title={id ? 'Edit journey' : 'Build a journey'}
         sub="Change the order, leave blocks out, or add any block from the library. The length updates as you record."
         actions={
@@ -115,7 +119,7 @@ export function JourneyBuilderPage() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
-          <div className="rs-card grid gap-4 p-5 sm:grid-cols-2">
+          <div className="rs-card grid gap-5 p-6 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="rs-label" htmlFor="jt">Title</label>
               <input id="jt" className="rs-field" placeholder={defaultTitle} value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true) }} />
@@ -157,19 +161,30 @@ export function JourneyBuilderPage() {
             </div>
           </div>
 
-          <div className="rs-card divide-y divide-line">
+          <div className="flex items-baseline justify-between px-1 pt-4">
+            <h2 className="rs-h2">The journey, block by block</h2>
+            <span className="text-sm font-semibold text-muted">{plan.blocks.length} blocks</span>
+          </div>
+          <div className="rs-card relative px-2 py-2">
+            {plan.blocks.length > 1 && <span className="absolute bottom-8 left-[35px] top-8 w-px bg-line" aria-hidden="true" />}
             {plan.blocks.map((b, i) => {
               const def = BLOCKS[b.key]
               if (!def) return null
               const rec = recs.map.get(recKey(b.key, lang))
               const personal = def.kind === 'personal'
               return (
-                <div key={`${b.key}-${i}`} className="px-4 py-3">
+                <div key={`${b.key}-${i}`} className={`relative rounded-2xl px-3 py-2.5 transition ${open === i ? 'bg-paper' : 'hover:bg-paper/60'}`}>
                   <div className="flex items-center gap-3">
-                    <span className="h-8 w-1.5 shrink-0 rounded-full" style={{ background: STAGE_INFO[def.stage].color }} title={STAGE_INFO[def.stage].label} />
+                    <span
+                      className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold text-white ring-4 ring-surface"
+                      style={{ background: STAGE_INFO[def.stage].color }}
+                      title={STAGE_INFO[def.stage].label}
+                    >
+                      {i + 1}
+                    </span>
                     <button className="min-w-0 flex-1 text-left" onClick={() => setOpen(open === i ? null : i)}>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold">{def.title}</span>
+                        <span className="font-bold">{def.title}</span>
                         {personal && <Pill color="var(--color-return)">personal</Pill>}
                       </div>
                       <div className="text-xs text-muted">
@@ -197,7 +212,7 @@ export function JourneyBuilderPage() {
                     </div>
                   </div>
                   {open === i && (
-                    <div className="mt-3 ml-4 space-y-3 rounded-[20px] bg-paper p-4 text-sm">
+                    <div className="mb-1 ml-11 mt-3 space-y-4 rounded-2xl border border-line bg-surface p-5 text-sm">
                       {def.caution && <p className="text-danger">{def.caution}</p>}
                       <div>
                         <div className="rs-label">Cue card</div>
@@ -209,7 +224,7 @@ export function JourneyBuilderPage() {
                       </div>
                       <div>
                         <div className="rs-label">Script</div>
-                        <p className={`leading-relaxed ${lang === 'hi' ? 'hi' : ''}`}>
+                        <p className={`font-display text-[16px] leading-relaxed ${lang === 'hi' ? 'hi' : ''}`}>
                           {fillScript(def.script[lang], { name: client ? firstName(client) : undefined, safePlace: client?.safe_place })}
                         </p>
                       </div>
@@ -241,7 +256,10 @@ export function JourneyBuilderPage() {
                 </div>
               )
             })}
-            <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-[var(--line-2)] px-3 py-3">
+              <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-sand text-muted">
+                <Plus className="h-4 w-4" />
+              </span>
               <select className="rs-field max-w-sm" value={adding} onChange={(e) => setAdding(e.target.value)}>
                 <option value="">Add a block from the library…</option>
                 {(['common', 'pmr', 'autogenic', 'safeplace'] as const).map((g) => (
@@ -276,17 +294,17 @@ export function JourneyBuilderPage() {
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-          <div className="rs-card p-5">
-            <div className="rs-label">Length</div>
-            <div className="font-display text-3xl font-semibold">{mmss(total)}</div>
+          <div className="rs-card p-6">
+            <div className="text-xs font-bold text-muted">Length</div>
+            <div className="mt-1 font-display text-[44px] leading-none">{mmss(total)}</div>
             <div className="mt-4">
               <StageMap durations={stageSeconds(plan, lang, recs.map)} current="alert" progress={0} showWaves={false} />
             </div>
           </div>
-          <div className="rs-card p-5 text-sm">
-            <div className="rs-label">Recordings · {LANG_NAME[lang]}</div>
+          <div className="rs-card p-6 text-sm">
+            <div className="mb-2 text-xs font-bold text-muted">Recordings · {LANG_NAME[lang]}</div>
             {missing.length === 0 ? (
-              <p className="text-ok">Every block is recorded. Ready for home audio.</p>
+              <p className="flex items-center gap-2 rounded-xl bg-ok-soft px-3 py-2 font-semibold text-ok"><Check className="h-4 w-4" /> Every block is recorded. Ready for home audio.</p>
             ) : (
               <>
                 <p className="mb-2">
@@ -326,7 +344,7 @@ export function JourneyBuilderPage() {
 
 function IconBtn({ children, label, onClick, disabled }: { children: React.ReactNode; label: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <button aria-label={label} title={label} onClick={onClick} disabled={disabled} className="rounded-lg p-1.5 text-muted hover:bg-sand disabled:opacity-30">
+    <button aria-label={label} title={label} onClick={onClick} disabled={disabled} className="rounded-full p-1.5 text-muted transition hover:bg-sand hover:text-ink disabled:opacity-30">
       {children}
     </button>
   )
