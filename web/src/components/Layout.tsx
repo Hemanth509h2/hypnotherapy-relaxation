@@ -1,31 +1,31 @@
-import { Headphones, Mic, Waves } from 'lucide-react'
+import { ArrowUpRight, Headphones, Mic, PanelLeftClose, Waves } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../lib/auth'
-import { IconArrowUpRight, IconCalendarSm, IconClients, IconCollapse } from './staad/icons'
+import { IconClients } from './staad/icons'
 
-/* The STAAD app shell: floating rail on the left, pill bar on top. Same markup
-   and classes as STAAD's own Shell, so styles/staad-design.css draws it. */
-
-const lucide = (I: typeof Waves) =>
-  function Icon({ size = 20 }: { size?: number }) {
-    return <I size={size} strokeWidth={1.6} />
-  }
+/* The shell: a dark pine rail on the left (a bottom bar on phones) and a light,
+   airy work area with a quiet greeting strip on top. */
 
 const NAV = [
-  { href: '/', label: 'Clients', Icon: IconClients, match: ['/clients', '/sessions'] },
-  { href: '/descent', label: 'Sensory Descent', Icon: lucide(Waves) },
-  { href: '/journeys', label: 'Guided Journeys', Icon: lucide(Headphones) },
-  { href: '/studio', label: 'Recording Studio', Icon: lucide(Mic) },
+  { href: '/', label: 'Clients', Icon: () => <IconClients size={20} />, match: ['/clients', '/sessions'] },
+  { href: '/descent', label: 'Sensory Descent', Icon: () => <Waves size={20} strokeWidth={1.6} /> },
+  { href: '/journeys', label: 'Guided Journeys', Icon: () => <Headphones size={20} strokeWidth={1.6} /> },
+  { href: '/studio', label: 'Recording Studio', Icon: () => <Mic size={20} strokeWidth={1.6} /> },
 ]
 
 const COLLAPSE_KEY = 'rs-sidebar-collapsed'
-const AUTO_COLLAPSE_AT = 900
+const AUTO_COLLAPSE_AT = 980
 
 function initials(name?: string) {
   if (!name) return '—'
   const parts = name.trim().split(/\s+/)
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '—'
+}
+
+function greeting() {
+  const h = new Date().getHours()
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
 
 export function Layout() {
@@ -59,76 +59,70 @@ export function Layout() {
   const isActive = (href: string, match: string[] = []) =>
     href === '/' ? pathname === '/' || match.some((m) => pathname.startsWith(m)) : pathname === href || pathname.startsWith(`${href}/`)
 
+  const isCollapsed = collapsed || autoCollapsed
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+
   return (
-    <div className={`staad-ui app${collapsed || autoCollapsed ? ' collapsed' : ''}`}>
-      <nav className="sb" aria-label="Main">
-        <Link to="/" className="sb-brand" aria-label="Home">
-          <span className="sb-mark sb-mark--logo">
-            <img src="/staad-emblem.svg" alt="" width={30} height={30} />
+    <div className={`rs-shell${isCollapsed ? ' is-collapsed' : ''}`}>
+      <nav className="rs-rail" aria-label="Main">
+        <Link to="/" className="rs-rail-only mb-6 flex items-center gap-3 px-1.5" aria-label="Home">
+          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[#f7f4ec] ring-4 ring-white/5">
+            <img src="/staad-emblem.svg" alt="" width={26} height={26} />
           </span>
-          <span className="sb-word">STAAD</span>
+          <span className="rs-hide-collapsed leading-tight">
+            <span className="block text-[17px] font-extrabold tracking-[0.18em] text-white">STAAD</span>
+            <span className="block font-display text-[13px] italic text-white/55">Relaxation</span>
+          </span>
         </Link>
 
-        <div className="sb-prof">
-          <span className="av av--user">{initials(me?.name)}</span>
-          <span className="prof-text">
-            <span style={{ display: 'block', fontSize: 13.5, lineHeight: '20px', fontWeight: 700, color: 'var(--ink)' }}>{me?.name ?? 'Therapist'}</span>
-            <span style={{ fontSize: 11, lineHeight: '16px', fontWeight: 700, color: 'var(--muted)' }}>Relaxation modules</span>
+        <div className="rs-rail-only rs-hide-collapsed mb-2 px-3 text-[10.5px] font-extrabold uppercase tracking-[0.18em] text-white/35">Practice</div>
+        {NAV.map(({ href, label, Icon, match }) => (
+          <Link key={href} to={href} className={`rs-nav-item${isActive(href, match) ? ' is-active' : ''}`} aria-label={label} title={isCollapsed ? label : undefined}>
+            <span className="rs-nav-ic">
+              <Icon />
+            </span>
+            <span className="rs-hide-collapsed">{label}</span>
+          </Link>
+        ))}
+
+        <div className="rs-rail-only flex-1" />
+
+        <div className="rs-rail-only mb-2 flex items-center gap-3 rounded-2xl bg-white/[0.05] p-2.5">
+          <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-lime text-[12px] font-extrabold text-[#0b0b0b]">{initials(me?.name)}</span>
+          <span className="rs-hide-collapsed min-w-0 leading-tight">
+            <span className="block truncate text-[13.5px] font-bold text-white">{me?.name ?? 'Therapist'}</span>
+            <span className="block text-[11.5px] font-semibold text-white/50">Relaxation modules</span>
           </span>
         </div>
-
-        <div className="sb-nav">
-          {NAV.map(({ href, label, Icon, match }) => (
-            <Link key={href} to={href} className={`nav-item${isActive(href, match) ? ' active' : ''}`}>
-              <span className="nav-ic">
-                <Icon />
-              </span>
-              <span className="nav-label">{label}</span>
-            </Link>
-          ))}
-        </div>
-
-        <div className="sb-foot">
-          <button className="nav-item collapse-row" type="button" onClick={toggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
-            <span className="nav-ic collapse-ic">
-              <IconCollapse />
-            </span>
-            <span className="nav-label">Collapse</span>
-          </button>
-        </div>
+        <button type="button" onClick={toggle} className="rs-nav-item rs-rail-only" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+          <span className="rs-nav-ic">
+            <PanelLeftClose size={19} strokeWidth={1.6} className={`transition-transform ${isCollapsed ? 'rotate-180' : ''}`} />
+          </span>
+          <span className="rs-hide-collapsed">Collapse</span>
+        </button>
       </nav>
 
-      <main className="main">
-        <div className="wrap">
-          <TopBar />
-          <div>
-            <Outlet />
-          </div>
+      <main className="rs-main">
+        <div className="mx-auto max-w-[1280px] px-5 pb-16 pt-5 sm:px-8 lg:px-12">
+          <header className="mb-8 flex items-center justify-between gap-4 border-b border-line pb-4">
+            <div className="min-w-0 text-[13px] font-semibold text-muted">
+              <span className="text-ink">{greeting()}</span>
+              <span className="mx-2 text-faint">·</span>
+              {today}
+            </div>
+            <Link
+              to="/descent"
+              className="group inline-flex flex-none items-center gap-2 rounded-full bg-lime py-1.5 pl-4 pr-1.5 text-[13px] font-extrabold text-[#0b0b0b] shadow-[0_8px_20px_-12px_rgba(79,122,0,0.9)] transition hover:-translate-y-0.5"
+            >
+              Start a session
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0b0b0b] text-lime transition group-hover:rotate-45">
+                <ArrowUpRight size={15} />
+              </span>
+            </Link>
+          </header>
+          <Outlet />
         </div>
       </main>
-    </div>
-  )
-}
-
-/** STAAD's pill bar: today's date and a shortcut into a session. */
-function TopBar() {
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })
-  return (
-    <div className="topbar">
-      <div className="pill-bar">
-        <div className="date-chip">
-          <span className="date-chip__ic">
-            <IconCalendarSm />
-          </span>
-          <span className="date-chip__t">{today}</span>
-        </div>
-        <span className="ticks" aria-hidden="true" />
-        <span style={{ flex: 1 }} />
-        <span className="hidden pr-2 text-[13px] font-bold text-white/70 md:inline">Start a relaxation session</span>
-        <Link className="round-btn" to="/descent" aria-label="Start Sensory Descent">
-          <IconArrowUpRight />
-        </Link>
-      </div>
     </div>
   )
 }
