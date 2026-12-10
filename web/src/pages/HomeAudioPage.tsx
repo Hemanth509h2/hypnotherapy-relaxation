@@ -1,6 +1,6 @@
 /* Home practice: the journey mixed into one MP3, saved, and sent as a link the
    client opens on their phone. */
-import { Check, Copy, Download, Mic, Wand2 } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Download, Mic, Wand2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { encodeMp3, renderJourney, type RenderBlock } from '../audio/render'
@@ -85,19 +85,45 @@ export function HomeAudioPage() {
     }
   }
 
+  const stage = uniqueMissing.length > 0 ? 1 : step.kind === 'saved' ? 3 : 2
+  const STEPS = ['Record the missing parts', 'Make and listen', 'Send the link']
+
   return (
     <div className="mx-auto max-w-3xl">
+      <Link to={`/journeys/${journey.id}/edit`} className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-ink">
+        <ArrowLeft className="h-4 w-4" /> {journey.title}
+      </Link>
       <PageHeader
+        eyebrow="Home practice"
         title="Home practice audio"
         sub={`${journey.title} · ${client ? `for ${client.name}` : 'no client'} · ${LANG_NAME[lang]}`}
       />
+      <ol className="mb-6 grid grid-cols-3 gap-2">
+        {STEPS.map((label, i) => {
+          const n = i + 1
+          const state = n < stage ? 'done' : n === stage ? 'now' : 'next'
+          return (
+            <li
+              key={label}
+              className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-[13px] font-bold ${state === 'now' ? 'bg-[var(--strong-bg)] text-[var(--strong-fg)]' : state === 'done' ? 'bg-ok-soft text-ok' : 'bg-sand text-muted'}`}
+            >
+              <span
+                className={`flex h-7 w-7 flex-none items-center justify-center rounded-full text-xs ${state === 'now' ? 'bg-lime text-[#0b0b0b]' : state === 'done' ? 'bg-ok text-white' : 'bg-surface text-muted'}`}
+              >
+                {state === 'done' ? <Check className="h-3.5 w-3.5" /> : n}
+              </span>
+              <span className="min-w-0 leading-tight">{label}</span>
+            </li>
+          )
+        })}
+      </ol>
       {!client && (
         <ErrorNote>
           Home audio is made for one client. <Link className="underline" to={`/journeys/${journey.id}/edit`}>Choose a client for this journey</Link> first.
         </ErrorNote>
       )}
-      <div className="rs-card space-y-6 p-6">
-        <p className="text-sm text-muted">
+      <div className="rs-card space-y-6 p-6 sm:p-8">
+        <p className="text-sm leading-relaxed text-muted">
           The whole journey, your voice over the nature sound, is mixed into a single MP3. One ordinary file keeps playing when an iPhone screen locks, which live layered sound does not. About {mmss(planSeconds(journey.plan, lang, recs.map))}, roughly{' '}
           {bytes(planSeconds(journey.plan, lang, recs.map) * 8000)}.
         </p>
@@ -105,7 +131,7 @@ export function HomeAudioPage() {
         {uniqueMissing.length > 0 ? (
           <div>
             <div className="rs-label">Record these first ({uniqueMissing.length})</div>
-            <div className="divide-y divide-line rounded-[20px] border border-line">
+            <div className="rs-rows overflow-hidden rounded-2xl border border-line">
               {uniqueMissing.map((b) => (
                 <div key={b.key} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                   <span className="mr-auto">{b.title} {b.kind === 'personal' && <span className="text-xs text-faint">(personal)</span>}</span>
@@ -119,14 +145,14 @@ export function HomeAudioPage() {
         ) : (
           <>
             {step.kind === 'idle' && (
-              <Button size="lg" onClick={make} disabled={!client}>
+              <Button size="lg" className="w-full sm:w-auto" onClick={make} disabled={!client}>
                 <Wand2 className="h-5 w-5" /> Make the audio file
               </Button>
             )}
             {step.kind === 'working' && (
               <div>
-                <div className="mb-2 text-sm">{step.msg}</div>
-                <div className="h-2 overflow-hidden rounded-full bg-line">
+                <div className="mb-2 text-sm font-semibold">{step.msg}</div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-sand">
                   <div
                     className={`h-full bg-brand-2 ${step.pct === undefined ? 'w-1/3 animate-pulse' : 'transition-[width]'}`}
                     style={step.pct === undefined ? undefined : { width: `${Math.round(step.pct * 100)}%` }}
@@ -149,7 +175,7 @@ export function HomeAudioPage() {
                   <a
                     href={step.url}
                     download={`${(title || journey.title).replace(/[^\w\- ]+/g, '')}.mp3`}
-                    className="inline-flex items-center gap-2 rounded-[20px] border border-line bg-white px-4 py-2 text-sm font-semibold hover:border-brand-2"
+                    className="inline-flex h-11 items-center gap-2 rounded-full border border-[var(--line-2)] bg-surface px-5 text-[13.5px] font-bold transition hover:-translate-y-0.5 hover:border-ink"
                   >
                     <Download className="h-4 w-4" /> Download MP3
                   </a>
@@ -176,7 +202,7 @@ export function HomeAudioPage() {
                   </Button>
                 </div>
                 <a
-                  className="inline-block rounded-[20px] bg-[#25d366] px-4 py-2 font-semibold text-white"
+                  className="inline-flex h-11 items-center rounded-full bg-[#25d366] px-5 text-[13.5px] font-bold text-white transition hover:-translate-y-0.5"
                   target="_blank"
                   rel="noreferrer"
                   href={`https://wa.me/?text=${encodeURIComponent(`Your relaxation practice: ${step.link}`)}`}
