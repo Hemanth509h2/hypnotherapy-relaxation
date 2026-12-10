@@ -1,0 +1,16 @@
+// The website Worker: serves the built site (dist) and forwards /api/* to the
+// API Worker (server/wrangler.jsonc) through the API service binding.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "staad-relaxation",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "services": [{ "binding": "API", "service": "staad-relaxation-api" }],
+  "observability": { "enabled": true }
+}

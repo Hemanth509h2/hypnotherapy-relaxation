@@ -1,0 +1,171 @@
+/* The STAAD design system (styles/staad-*.css, copied from STAAD's frontend) sits
+   in its own cascade layer, below Tailwind's utilities, so the two never fight. */
+@layer theme, base, staad, components, utilities;
+
+@import 'tailwindcss';
+@import './styles/staad-design.css' layer(staad);
+@import './styles/staad-extras.css' layer(staad);
+
+@import '@fontsource/manrope/400.css';
+@import '@fontsource/manrope/500.css';
+@import '@fontsource/manrope/600.css';
+@import '@fontsource/manrope/700.css';
+@import '@fontsource/manrope/800.css';
+@import '@fontsource/sora/300.css';
+@import '@fontsource/sora/400.css';
+@import '@fontsource/sora/500.css';
+@import '@fontsource/sora/600.css';
+
+/* STAAD's tokens, used outside the app shell too (client screen, listen page). */
+:root {
+  --bg: #e6e6e4;
+  --surface: #f1f1ef;
+  --surface-2: #ffffff;
+  --ink: #18181a;
+  --muted: #5c5c61;
+  --lime: #c6f43a;
+  --line: rgba(11, 11, 11, 0.16);
+  --line-2: rgba(11, 11, 11, 0.3);
+  --field-line: rgba(11, 11, 11, 0.46);
+  --strong-bg: #0b0b0b;
+  --strong-fg: #ffffff;
+  --strong-ic-bg: #c6f43a;
+  --strong-ic-fg: #0b0b0b;
+  --ok: #3d6a08;
+  --ok-soft: #e2f6a0;
+  --red: #b3311f;
+  --red-soft: #ffe2dc;
+  --meter: #4f7a00;
+  --font-display: 'Sora', 'Segoe UI', system-ui, sans-serif;
+  --font-text: 'Manrope', 'Segoe UI', system-ui, sans-serif;
+}
+
+@theme inline {
+  --font-sans: var(--font-text);
+  --font-display: 'Sora', 'Segoe UI', system-ui, sans-serif;
+
+  --color-paper: var(--bg);
+  --color-surface: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: #808086;
+  --color-line: var(--line);
+
+  --color-brand: var(--strong-bg);
+  --color-brand-2: #2a2a2d;
+  --color-mint: var(--lime);
+  --color-lime: var(--lime);
+  --color-sand: var(--surface);
+
+  /* The four stages of a session, tuned to sit with STAAD's palette */
+  --color-alert: #c98a1c;
+  --color-relaxed: #4f7a00;
+  --color-deep: #3d4a8a;
+  --color-return: #c2603a;
+
+  --color-danger: var(--red);
+  --color-danger-soft: var(--red-soft);
+  --color-ok: var(--ok);
+}
+
+@layer base {
+  html,
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-text);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+    font-weight: 500;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+/* Our own building blocks, drawn in STAAD's shapes: big radii, hairline borders,
+   pill-shaped fields. Named rs-* so they never clash with STAAD's .card/.field. */
+@layer components {
+  .rs-card {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 28px;
+  }
+  .rs-field {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 46px;
+    border: 1px solid var(--field-line);
+    border-radius: 999px;
+    background: var(--surface);
+    padding: 0.55rem 1.1rem;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  textarea.rs-field {
+    border-radius: 22px;
+    padding: 0.8rem 1.1rem;
+    font-weight: 500;
+    line-height: 1.45;
+  }
+  .rs-field:focus {
+    outline: 2px solid var(--ink);
+    outline-offset: 1px;
+    background: var(--surface-2);
+  }
+  .rs-field::placeholder {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .rs-label {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.45rem;
+  }
+}
+
+/* Hindi text reads better with Devanagari system fonts. */
+.hi {
+  font-family: 'Noto Sans Devanagari', 'Nirmala UI', 'Mangal', var(--font-text);
+}
+
+/* The shell: STAAD's main area has no room for the rail on narrow screens. */
+@media (max-width: 640px) {
+  .staad-ui .main {
+    margin-left: 0;
+    padding: 12px 12px 48px;
+  }
+  .staad-ui .sb {
+    display: none;
+  }
+}
+
+/* Eye-fixation point on the client screen: a soft, slowly breathing glow. */
+.rs-fixation {
+  box-shadow: 0 0 18px 8px rgba(255, 255, 255, 0.55), 0 0 60px 24px rgba(198, 244, 58, 0.25);
+  animation: rs-glow 6s ease-in-out infinite;
+}
+@keyframes rs-glow {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.15); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rs-fixation { animation: none; }
+}

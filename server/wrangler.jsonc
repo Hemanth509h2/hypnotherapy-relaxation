@@ -1,0 +1,19 @@
+// The API Worker. It has no public address of its own: the website Worker
+// (web/wrangler.jsonc) forwards /api/* to it through a service binding.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "staad-relaxation-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  // remote: `npm run dev` uses the real KV too, matching the real database it uses.
+  "kv_namespaces": [{ "binding": "AUDIO", "id": "d9dd3efcda584f0291aab0556692d96b", "remote": true }],
+  "vars": { "THERAPIST_NAME": "Therapist" },
+  // Client-screen rooms (one per /screen/<code> link). SQLite-backed: available on the Free plan.
+  "durable_objects": { "bindings": [{ "name": "SCREEN", "class_name": "ScreenRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ScreenRoom"] }],
+  // Secrets (set with `npx wrangler secret put NAME`): DATABASE_URL
+  "observability": { "enabled": true }
+}

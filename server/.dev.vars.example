@@ -1,0 +1,11 @@
+# Local settings for `npm run dev` (wrangler dev). Copy to server/.dev.vars.
+# In production, DATABASE_URL is a Worker secret: npx wrangler secret put DATABASE_URL
+
+# Postgres: Neon or any hosted Postgres. Tables live in their own "relaxation" schema.
+DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
+
+# The therapist's name, shown to clients on their home-practice page.
+THERAPIST_NAME=Therapist
+
+# Address of the website in development (no trailing slash).
+PUBLIC_URL=http://localhost:5173

@@ -1,0 +1,14 @@
+{
+  "name": "relaxation-studio",
+  "private": true,
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w server & npm run dev -w web",
+    "db:migrate": "npm run db:migrate -w server",
+    "deploy": "npm run deploy -w server && npm run deploy -w web",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w web"
+  }
+}

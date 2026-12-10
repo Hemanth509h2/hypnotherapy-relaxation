@@ -1,0 +1,11 @@
+node_modules
+dist
+.env
+.dev.vars
+.wrangler
+*.log
+*.tsbuildinfo
+
+# Large media is made on each machine, not committed (see README).
+web/public/videos/
+web/video-source/

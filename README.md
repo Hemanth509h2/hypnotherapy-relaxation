@@ -1,0 +1,165 @@
+# STAAD Relaxation
+
+A separate website for hypnotherapists, built from the *Relaxation Modules:
+Practitioner Feasibility Review* (9 Dec 2026). It uses STAAD's design system,
+but it has its own code, its own server and its own database schema, and it
+does not connect to the STAAD app.
+
+## What's in this version
+
+This follows the review's "Recommended first version".
+
+**Module 1, Sensory Descent (simplified)**
+- Nature scene: the looping mountain video (with its own sound), a YouTube loop,
+  or a drawn animated scene that works offline.
+- Sound mixer (rain, waves, stream, wind, birds, crickets, warm tone),
+  synthesised in the browser.
+- Breath pacer that slows as the session deepens.
+- Depth dial across four stages: alert, relaxed, deep, return. It changes the
+  sound and the picture together.
+- **Autopilot**: the planned session runs on its own timeline. While working,
+  the therapist has four large buttons: **Deeper, Next stage, Body prompt,
+  Ground / Stop**. Everything else is under *Advanced*.
+- **Hold to speak** (or hold Space) dips the sound, for Zoom or Meet sessions.
+- Grounding button: a one-press safety exit, with a script to read aloud.
+- Automatic session log.
+
+**Module 2, Guided Journeys (full)**
+- Protocol library: progressive muscle relaxation, autogenic training and
+  safe-place imagery, with scripts in English and Hindi.
+- Session builder: reorder, remove or add blocks, and set the quiet after each.
+- Recording studio: the therapist records each *standard* block once, and
+  every client reuses it. Only the short *personal* parts (the client's name and
+  safe place) are recorded per client.
+- Live player with cue cards by default and an optional teleprompter. Blocks not
+  yet recorded are spoken live.
+- **Home practice audio**: the journey is mixed in the browser into one MP3 (an
+  ordinary file keeps playing when an iPhone screen locks) and sent as a link.
+  Clients open it on their phone with no account.
+
+**Both modules**
+- 0 to 10 stress rating before and after every session, and every home listen.
+- The client screen shows the scene and breath pacer. Open it on a second display
+  on the same computer, or send the client its link (`/screen/<code>`, or they
+  type the 8-letter code at `/screen`) to open on their own laptop, tablet or
+  TV. It follows the console live through a small relay on the server (a Durable
+  Object, `ScreenRoom`). Only the screen state travels: no names or notes. Each
+  therapist browser has its own link; "New link" retires the old one. On another
+  device the screen plays the video's own sound and the console's nature-sound
+  mix, following the mixer, depth, the dip while the therapist speaks, and
+  grounding. A screen on the therapist's own computer stays silent (the console
+  already plays the mix there).
+  - All screens play the video on one shared timeline, so two devices in a room
+    don't echo: each device lines its clock up with the server (`/api/time`) and
+    nudges its playback speed by a few percent to stay within about 30 ms.
+  - The client taps **Tap to begin** once: browsers allow full screen and sound
+    only after a tap on the page. The tap also keeps the device awake.
+  - If the client leaves (another tab, sleep, a network drop, Esc), the screen
+    restarts the video and reconnects when they come back, and offers "Back to
+    full screen".
+- Brainwave names (alpha, theta) appear only on the therapist's screen. The
+  client sees "Relaxing", "Deeper" and so on.
+
+**Left for later** (per the review): EEG headband, heart rate, phone vibration,
+the full 17-feature console, and a built-in voice channel.
+
+> The Hindi scripts are first drafts. A Hindi-speaking therapist should review
+> them before recording.
+
+## No sign-in: public for now
+
+There is no login. The site works as one built-in therapist, named by
+`THERAPIST_NAME` in `server/wrangler.jsonc`. It is on the internet at a
+workers.dev address with no protection, as chosen for now, so **anyone who has
+the address can see every client's records.** Before real client data goes in,
+put Cloudflare Access (free for up to 50 users) in front of it.
+
+Client listen links (`/listen/<token>`) are meant to be opened without an
+account, so any protection must let these paths through: `/listen/*`,
+`/api/listen/*`, `/assets/*` and `/videos/*`. A therapist can turn any link off from the
+client's page.
+
+## Where it runs: Cloudflare Workers
+
+Live at **https://staad-relaxation.consoles.workers.dev**
+
+It runs as two Workers on the Cloudflare account, connected by a service binding:
+
+| Worker | What it does |
+|---|---|
+| `staad-relaxation` (`web/`) | Serves the site from static assets and forwards `/api/*` to the API Worker. This is the only public address. |
+| `staad-relaxation-api` (`server/`) | The API (Hono) and the client-screen relay (Durable Object `ScreenRoom`). It has no public address of its own. |
+
+Storage:
+- **Postgres (Neon)** holds clients, journeys, sessions, ratings and the list of
+  recordings, in its own `relaxation` schema. It shares STAAD's second Neon
+  database without touching STAAD's tables.
+- **Workers KV** (`staad-relaxation-audio`) holds the audio itself: narration and
+  home-practice MP3s, up to 25 MiB each (about 50 minutes of home audio). On the
+  Workers Free plan, pushing audio through the database would exceed the
+  per-request CPU limit. Each file is stored in 2 MiB pieces, so playing or
+  seeking reads only the pieces needed. KV's Free plan allows 1,000 writes and
+  1,000 deletes a day; one recording uses one of each, a home track one per
+  2 MiB.
+- **The background video** is served as static assets, cut into HLS pieces,
+  because Workers serves files up to 25 MiB each.
+
+Keys and settings:
+- `DATABASE_URL` is a Worker secret on `staad-relaxation-api`
+  (`cd server && npx wrangler secret put DATABASE_URL`).
+- `THERAPIST_NAME` is a plain variable in `server/wrangler.jsonc`.
+- `PUBLIC_URL` is needed only if the site moves to a custom domain while also
+  being opened at another address; share links otherwise use the address the
+  site is opened at.
+
+## Deploy
+
+```bash
+npx wrangler login        # once
+npm install
+npm run deploy            # API Worker, then build + website Worker
+```
+
+If the database is new, or `server/src/schema.sql` changed, run
+`npm run db:migrate` first (reads `DATABASE_URL` from `server/.dev.vars`).
+
+## Local development
+
+```bash
+cp server/.dev.vars.example server/.dev.vars   # then set DATABASE_URL
+npm run dev     # API in wrangler dev on :4300, site on http://localhost:5173
+```
+
+Local development uses the **live** database and the **live** audio store (the
+KV binding is marked `remote`), so anything created locally appears on the live
+site too.
+
+## The video
+
+`web/public/videos/` is not in git (176 MB). To make it on another machine, from
+the original file (the picture is copied untouched; the sound is brought down to
+a background level):
+
+```bash
+ffmpeg -i IMG_9688.MP4 -c:v copy -c:a aac -b:a 128k \
+  -af "loudnorm=I=-23:TP=-2:LRA=11" -movflags +faststart web/video-source/mountains.mp4
+mkdir -p web/public/videos/mountains
+ffmpeg -i web/video-source/mountains.mp4 -c copy -f hls -hls_time 6 -hls_playlist_type vod \
+  -hls_segment_filename 'web/public/videos/mountains/s%03d.ts' web/public/videos/mountains/index.m3u8
+```
+
+Safari plays HLS natively; other browsers use hls.js, which is loaded only when
+needed. To add another video, cut it the same way into its own folder and add
+it to `LOCAL_VIDEOS` in `web/src/lib/backdrop.ts`.
+
+## Layout
+
+```
+server/   API Worker (Hono, Neon HTTP driver, KV). src/schema.sql, src/routes/*
+web/      Vite + React + Tailwind
+  src/audio/      nature-sound engine, recorder, offline mix + MP3 worker
+  src/data/       protocols, scripts (EN/HI), cue cards, grounding script
+  src/pages/      DescentPage (Module 1), Journey* (Module 2), ScreenPage, ListenPage
+  src/styles/     STAAD design system (copied from STAAD's frontend)
+  worker.ts       website Worker: assets + /api forwarding
+```
