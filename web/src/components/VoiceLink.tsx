@@ -4,6 +4,7 @@ import { recordedVoiceTrack } from '../audio/live'
 import { randomId } from '../lib/camera'
 import type { VoiceMsg } from '../lib/screenChannel'
 import { ConsoleVoice, type MicStatus, type VoiceLinks } from '../lib/voice'
+import type { VoiceLanguage } from '../lib/voice/staadVoice'
 import { Button } from './ui'
 
 /** Console side of the voice link: the therapist's live mic (and, in journeys, the
@@ -49,6 +50,14 @@ export function useConsoleVoice(send: (m: VoiceMsg) => void, withRecordings: boo
 
 export type ConsoleVoiceState = ReturnType<typeof useConsoleVoice>
 
+/** Languages offered in the type-to-speak box. The browser voices cover these; the
+    on-device HD engine adds a real Hindi/Telugu voice. */
+export const SPEAK_LANGUAGES: { code: VoiceLanguage; label: string }[] = [
+  { code: 'en-IN', label: 'English' },
+  { code: 'hi-IN', label: 'हिंदी' },
+  { code: 'te-IN', label: 'తెలుగు' },
+]
+
 const MIC_TEXT: Record<MicStatus, string> = {
   off: '',
   starting: 'Starting the microphone…',
@@ -73,7 +82,7 @@ function SelfView({ stream }: { stream: MediaStream | null }) {
   )
 }
 
-export function VoicePanel({ voice, onMic, onHear, onSpeak }: { voice: ConsoleVoiceState; onMic: (on: boolean) => void; onHear: (on: boolean) => void; onSpeak?: (text: string) => void }) {
+export function VoicePanel({ voice, onMic, onHear, onSpeak, speakLang = 'en-IN' }: { voice: ConsoleVoiceState; onMic: (on: boolean) => void; onHear: (on: boolean) => void; onSpeak?: (text: string, lang: VoiceLanguage) => void; speakLang?: VoiceLanguage }) {
   const { links, mic, hear } = voice
   const micOn = mic === 'on'
   const linkText = links.connected
@@ -154,23 +163,38 @@ export function VoicePanel({ voice, onMic, onHear, onSpeak }: { voice: ConsoleVo
               : 'Waiting for the client’s device to connect.'}
       </p>
 
-      {onSpeak && <SpeakToClient onSpeak={onSpeak} />}
+      {onSpeak && <SpeakToClient onSpeak={onSpeak} defaultLang={speakLang} />}
     </div>
   )
 }
 
 /** Type a line; the computer speaks it on the client's screen (and on the console). */
-function SpeakToClient({ onSpeak }: { onSpeak: (text: string) => void }) {
+function SpeakToClient({ onSpeak, defaultLang }: { onSpeak: (text: string, lang: VoiceLanguage) => void; defaultLang: VoiceLanguage }) {
   const [text, setText] = useState('')
+  const [lang, setLang] = useState<VoiceLanguage>(defaultLang)
   const send = () => {
     const t = text.trim()
     if (!t) return
-    onSpeak(t)
+    onSpeak(t, lang)
     setText('')
   }
   return (
     <div className="mt-3 border-t border-line pt-3">
-      <span className="rs-label mb-0">Type to speak to the client</span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="rs-label mb-0">Type to speak to the client</span>
+        <select
+          className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold"
+          value={lang}
+          onChange={(e) => setLang(e.target.value as VoiceLanguage)}
+          aria-label="Language"
+        >
+          {SPEAK_LANGUAGES.map((l) => (
+            <option key={l.code} value={l.code}>
+              {l.label}
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="mt-2 flex items-end gap-2">
         <textarea
           className="rs-field min-h-[46px] flex-1 resize-none"

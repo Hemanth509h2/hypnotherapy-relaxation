@@ -15,7 +15,7 @@ import { useSearchParams } from 'react-router'
 import { Ambient, DEFAULT_SCENE, SCENE_BY_KEY, sceneLevels, type Layer, type Levels } from '../audio/ambient'
 import { liveContext } from '../audio/live'
 import { randomId } from '../lib/camera'
-import { staadCancel, staadSpeak, voiceLanguageFor } from '../lib/voice/staadVoice'
+import { staadCancel, staadSpeak, voiceLanguageFor, type VoiceLanguage } from '../lib/voice/staadVoice'
 import { AfterSession } from '../components/AfterSession'
 import { BackdropPicker } from '../components/BackdropPicker'
 import { BreathPacer } from '../components/BreathPacer'
@@ -381,7 +381,7 @@ interface Runtime {
   senseIdx: Record<Sense, number>
   senseLast: Record<Sense, number> // elapsed seconds when each sense was last prompted
   say: Say | null
-  speak: { id: string; text: string; lang: Lang } | null
+  speak: { id: string; text: string; lang: string } | null
   speakAloud: boolean
   signals: SignalNote[]
   imageryEarly: number // Date.now() until which the "not deep yet" note shows
@@ -489,19 +489,19 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
     rt.current.say = { label, text, until: Date.now() + ms }
     if (rt.current.speakAloud && text.trim()) {
       // The client's device speaks it; the console speaks it too, for the room.
-      rt.current.speak = { id: randomId(), text, lang }
+      rt.current.speak = { id: randomId(), text, lang: voiceLanguageFor(lang) }
       staadSpeak({ text, language: voiceLanguageFor(lang), type: 'instruction' })
     }
   }
 
   /** The therapist typed a line: speak it on the client's screen (and the console)
       now, whatever the "speak aloud" setting is. */
-  const speakToClient = (text: string) => {
+  const speakToClient = (text: string, vlang: VoiceLanguage) => {
     const t = text.trim()
     if (!t) return
     rt.current.say = { label: 'Said to the client', text: t, until: Date.now() + SAY_MS }
-    rt.current.speak = { id: randomId(), text: t, lang }
-    staadSpeak({ text: t, language: voiceLanguageFor(lang), type: 'instruction' })
+    rt.current.speak = { id: randomId(), text: t, lang: vlang }
+    staadSpeak({ text: t, language: vlang, type: 'instruction' })
     push()
   }
 
@@ -1078,7 +1078,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
             </div>
           </div>
 
-          <VoicePanel voice={voice} onMic={setMic} onHear={setHear} onSpeak={speakToClient} />
+          <VoicePanel voice={voice} onMic={setMic} onHear={setHear} onSpeak={speakToClient} speakLang={voiceLanguageFor(lang)} />
 
           <ClientCameraPanel camera={camera} onAsk={askCamera} />
 

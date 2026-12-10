@@ -53,7 +53,7 @@ export interface ScreenState {
   } | null
   /** A line for the client's device to speak aloud (TTS). `id` changes per line so the
       same text is not spoken twice; null when nothing new is to be said. */
-  speak?: { id: string; text: string; lang: Lang } | null
+  speak?: { id: string; text: string; lang: string } | null
   /** The console listens for client signals (tap = yes, hold = pause). */
   signals?: boolean
   /** Vibrate the client's phone (Android) at each exhale and on body prompts. */

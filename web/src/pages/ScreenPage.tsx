@@ -8,7 +8,7 @@ import { breathAt } from '../lib/breath'
 import { ClientCamera, type ClientCamStatus } from '../lib/camera'
 import { isScreenCode, screenReceiver, type ClientSignal, type RtcMsg, type ScreenSource, type ScreenState, type VoiceMsg } from '../lib/screenChannel'
 import { ClientVoice, type ClientVoiceStatus, type MicStatus } from '../lib/voice'
-import { staadCancel, staadSpeak, voiceLanguageFor } from '../lib/voice/staadVoice'
+import { staadCancel, staadSpeak, type VoiceLanguage } from '../lib/voice/staadVoice'
 import { STAGE_INFO } from '../lib/stages'
 
 const COMING_BACK = {
@@ -530,7 +530,7 @@ export function ScreenPage() {
     if (!sp || sp.id === lastSpokenId.current || view?.ended) return
     lastSpokenId.current = sp.id
     setTtsSpeaking(true)
-    staadSpeak({ text: sp.text, language: voiceLanguageFor(sp.lang), type: 'instruction', onEnd: () => setTtsSpeaking(false) })
+    staadSpeak({ text: sp.text, language: sp.lang as VoiceLanguage, type: 'instruction', onEnd: () => setTtsSpeaking(false) })
   }, [view?.speak, view?.ended, ready, source])
   // Stop speaking when the session ends or the screen closes.
   useEffect(() => {
@@ -662,7 +662,7 @@ export function ScreenPage() {
         </div>
       )}
 
-      {!v.ended && voice.video && v.voice?.talking && <TherapistVideo stream={voice.video} />}
+      {!v.ended && voice.video && v.voice?.video && <TherapistVideo stream={voice.video} />}
 
       {!v.ended && <LiveBadge lang={lang} on={consoleOn} paused={v.running === false} below={chrome} />}
 

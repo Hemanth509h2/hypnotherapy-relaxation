@@ -154,7 +154,7 @@ export class ConsoleVoice {
         await mic.sender.replaceTrack(this.micTrack())
       }
       if (back) back.direction = 'recvonly'
-      const vid = pc.getTransceivers()[3]
+      const vid = pc.getTransceivers().find((t) => t.receiver.track?.kind === 'video' || t.sender.track?.kind === 'video')
       if (vid) {
         vid.direction = 'sendonly'
         await vid.sender.replaceTrack(this.videoTrack())
@@ -172,7 +172,8 @@ export class ConsoleVoice {
   private async setVideoTrack(t: MediaStreamTrack | null) {
     for (const p of this.peers.values()) {
       try {
-        await p.pc.getTransceivers()[3]?.sender.replaceTrack(t)
+        const vid = p.pc.getTransceivers().find((tr) => tr.receiver.track?.kind === 'video' || tr.sender.track?.kind === 'video')
+        await vid?.sender.replaceTrack(t)
       } catch {}
     }
   }
@@ -353,9 +354,15 @@ export class ClientVoice {
     this.back = mine ? pc.addTransceiver(mine, { direction: 'sendonly' }) : pc.addTransceiver('audio', { direction: 'sendonly' })
     pc.addTransceiver('video', { direction: 'recvonly' }) // the therapist's camera
     pc.ontrack = (e) => {
-      const i = pc.getTransceivers().indexOf(e.transceiver)
-      if (i < 2) this.play(e.track)
-      else if (i === 3) this.onVideo?.(e.streams[0] ?? new MediaStream([e.track]))
+      if (e.track.kind === 'video') {
+        const stream = e.streams[0] ?? new MediaStream([e.track])
+        this.onVideo?.(stream)
+        // A track added later by replaceTrack arrives muted, then unmutes: tell the page
+        // again so a popup that mounted early starts showing it.
+        e.track.onunmute = () => this.onVideo?.(stream)
+        return
+      }
+      if (pc.getTransceivers().indexOf(e.transceiver) < 2) this.play(e.track)
     }
     pc.onconnectionstatechange = () => {
       if (this.pc !== pc) return
