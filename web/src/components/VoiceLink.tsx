@@ -20,6 +20,12 @@ export function useConsoleVoice(send: (m: VoiceMsg) => void, withRecordings: boo
   const [videoOn, setVideoOn] = useState(false)
   const [selfView, setSelfView] = useState<MediaStream | null>(null)
   const videoRef = useRef(false)
+  // Holding to speak (the button or Space) shows the therapist's face to the client.
+  const heldRef = useRef(false)
+  const micOnRef = useRef(false)
+  micOnRef.current = mic === 'on'
+  // Off once the therapist turns the camera off; on again with "Show me".
+  const faceOnHoldRef = useRef(true)
   const room = useMemo(randomId, [])
   const voice = useMemo(
     () => new ConsoleVoice((m) => sendRef.current(m), withRecordings ? recordedVoiceTrack : () => null, setLinks, setMicStatus),
@@ -28,7 +34,10 @@ export function useConsoleVoice(send: (m: VoiceMsg) => void, withRecordings: boo
   )
   useEffect(() => () => voice.close(), [voice])
   /** What the client screens are told (part of the screen state). */
-  const screenVoice = useCallback(() => ({ room, hear: hearRef.current, video: videoRef.current }), [room])
+  const screenVoice = useCallback(
+    () => ({ room, hear: hearRef.current, video: videoRef.current, talking: heldRef.current || micOnRef.current }),
+    [room],
+  )
   const setVideo = async (on: boolean) => {
     videoRef.current = on
     setVideoOn(on)
@@ -45,7 +54,30 @@ export function useConsoleVoice(send: (m: VoiceMsg) => void, withRecordings: boo
     setHearState(on)
     voice.setHear(on)
   }
-  return { voice, room, links, mic, setMic: (on: boolean) => void voice.setMic(on), hear, setHear, screenVoice, withRecordings, videoOn, selfView, setVideo: (on: boolean) => void setVideo(on) }
+  /** Holding to speak: the camera starts on the first hold (the browser asks once)
+      and stays ready, so later holds show the face at once. */
+  const hold = (held: boolean) => {
+    heldRef.current = held
+    if (held && faceOnHoldRef.current && !videoRef.current) void setVideo(true)
+  }
+  return {
+    voice,
+    room,
+    links,
+    mic,
+    setMic: (on: boolean) => void voice.setMic(on),
+    hear,
+    setHear,
+    screenVoice,
+    withRecordings,
+    videoOn,
+    selfView,
+    setVideo: (on: boolean) => {
+      faceOnHoldRef.current = on
+      void setVideo(on)
+    },
+    hold,
+  }
 }
 
 export type ConsoleVoiceState = ReturnType<typeof useConsoleVoice>
@@ -122,10 +154,13 @@ export function VoicePanel({ voice, onMic, onHear, onSpeak, speakLang = 'en-IN' 
         )}
       </div>
       {voice.videoOn && <SelfView stream={voice.selfView} />}
+      {!voice.videoOn && (
+        <p className="mt-1 text-xs text-muted">Holding to speak turns your camera on and shows your face to the client. Turn it off here to keep it off.</p>
+      )}
       {voice.videoOn && (
         <p className="mt-1 text-xs text-muted">
-          Your camera pops up on the client’s screen while you hold to speak (or the mic is on). It goes straight to
-          their device and is not recorded.
+          Your face pops up in the middle of the client’s screen while you hold to speak (or the mic is on). It goes
+          straight to their device and is not recorded.
         </p>
       )}
       <p className="mt-2 text-xs text-muted">

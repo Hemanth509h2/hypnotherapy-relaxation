@@ -9,13 +9,13 @@
 
    Pause holds everything still on every screen (video, nature sound, breath
    circle, teleprompter, autopilot); Resume continues from the same point. */
-import { ChevronsDown, Eye, EyeOff, Hand, LifeBuoy, Mic, Monitor, MonitorUp, Pause, Play, Repeat, SkipForward, Smartphone, ThumbsUp } from 'lucide-react'
+import { ChevronsDown, Eye, EyeOff, Hand, LifeBuoy, Mic, Monitor, MonitorUp, Pause, Play, Repeat, SkipForward, Smartphone, Square, ThumbsUp } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Ambient, DEFAULT_SCENE, SCENE_BY_KEY, sceneLevels, type Layer, type Levels } from '../audio/ambient'
 import { liveContext } from '../audio/live'
 import { randomId } from '../lib/camera'
-import { useKeepSessionAlive } from '../lib/keepAlive'
+import { confirmStop, useKeepSessionAlive, useSessionStop } from '../lib/keepAlive'
 import { staadCancel, staadSpeak, voiceLanguageFor, type VoiceLanguage } from '../lib/voice/staadVoice'
 import { AfterSession } from '../components/AfterSession'
 import { BackdropPicker } from '../components/BackdropPicker'
@@ -104,7 +104,7 @@ export function DescentPage() {
     speakAloud: false,
   })
   const [result, setResult] = useState<{ log: SessionLog; summary: Record<string, unknown> } | null>(null)
-  useKeepSessionAlive(phase !== 'setup', 'A Sensory Descent session')
+  useKeepSessionAlive(phase !== 'setup', phase === 'live', 'A Sensory Descent session')
 
   // Load the client named in the link, to use their language.
   useEffect(() => {
@@ -515,7 +515,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
       fixation: s.fixation,
       pausedAt: s.pausedAt,
       camera: s.camera,
-      voice: { ...screenVoice(), talking: s.dip },
+      voice: screenVoice(),
       speak: s.speak,
       grounding: s.grounding,
       running: !s.paused,
@@ -584,6 +584,12 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
       log.current.log('end', { reason })
       ambient.current?.stop(2.5)
       ambient.current = null
+      // Nothing more goes to the client: no reading aloud, mic, camera or face.
+      staadCancel()
+      s.speak = null
+      s.dip = false
+      voice.voice.close()
+      camera.cam.close()
       sender.current?.send({ ...screenState(), ended: true, running: false })
       onEnd(log.current, {
         plannedMin: setup.lengthMin,
@@ -605,8 +611,9 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
         endedBy: reason,
       })
     },
-    [ended, onEnd, screenState, setup.lengthMin],
+    [ended, onEnd, screenState, setup.lengthMin, voice.voice, camera.cam],
   )
+  useSessionStop(() => finish('stopped'))
 
   const goStage = useCallback(
     (i: number, why: string) => {
@@ -858,6 +865,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
   const setDip = (held: boolean) => {
     const s = rt.current
     s.dip = held
+    voice.hold(held)
     ambient.current?.duck(duckFor(s), undefined, held ? 0.08 : 0.4)
     if (held) {
       s.dipStart = Date.now()
@@ -934,6 +942,9 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
         <ClientScreenLink compact />
         <Button size="sm" variant={r.paused ? 'primary' : 'quiet'} onClick={togglePause} disabled={r.grounding}>
           {r.paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />} {r.paused ? 'Resume' : 'Pause'}
+        </Button>
+        <Button size="sm" variant="danger" onClick={() => confirmStop() && finish('stopped')}>
+          <Square className="h-3.5 w-3.5" fill="currentColor" /> Stop session
         </Button>
       </div>
       <ErrorNote>{error}</ErrorNote>

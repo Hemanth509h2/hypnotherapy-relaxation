@@ -1,3 +1,4 @@
+import { clipSrc } from '../lib/clipCache'
 import { useEffect, useRef, useState } from 'react'
 import { SCENE_BY_KEY, type SceneDef } from '../audio/ambient'
 import { youTubeEmbedUrl, type Backdrop } from '../lib/backdrop'
@@ -110,7 +111,7 @@ function FileVideo({
     let cancelled = false
     let hls: { destroy(): void } | null = null
     if (!url.endsWith('.m3u8') || v.canPlayType('application/vnd.apple.mpegurl')) {
-      v.src = url
+      v.src = clipSrc(url)
     } else {
       import('hls.js')
         .then(({ default: Hls }) => {

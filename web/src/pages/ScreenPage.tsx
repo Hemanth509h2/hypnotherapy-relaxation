@@ -1,3 +1,4 @@
+import { preloadClips } from '../lib/clipCache'
 import { Maximize, Mic, Play, Video, Volume2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
@@ -524,6 +525,13 @@ export function ScreenPage() {
   const voice = useClientVoice((m) => receiver.current?.voice(m), ready && source === 'remote' && !!view?.voice && !view?.ended, view?.voice?.room, !!view?.voice?.hear)
   onVoice.current = voice.handle
 
+  // Fetch the next steps' clips ahead, so each starts the moment its step does.
+  const preloadKey = view?.preload?.join('|') ?? ''
+  useEffect(() => {
+    if (preloadKey && !view?.ended) preloadClips(preloadKey.split('|'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preloadKey])
+
   // Speak the line the console sent (TTS), on the client's own device. Each line has
   // a fresh id so it is said once; the nature sound and video dip while it speaks.
   const [ttsSpeaking, setTtsSpeaking] = useState(false)
@@ -610,7 +618,8 @@ export function ScreenPage() {
         grounding={v.grounding}
         videoVolume={v.ended ? 0 : v.videoVolume * (speaking ? VOICE_DUCK : 1)}
         videoEpoch={v.videoEpoch}
-        paused={v.running === false && !v.ended}
+        // Once the session ends nothing moves or sounds: the picture holds still.
+        paused={v.running === false || !!v.ended}
         onSoundBlocked={onSoundBlocked}
         className="absolute inset-0"
       />
@@ -673,7 +682,7 @@ export function ScreenPage() {
         </div>
       )}
 
-      {!v.ended && voice.video && v.voice?.video && <TherapistVideo stream={voice.video} />}
+      {!v.ended && voice.video && v.voice?.video && <TherapistVideo stream={voice.video} show={!!v.voice.talking} />}
 
       {!v.ended && <LiveBadge lang={lang} on={consoleOn} paused={v.running === false} below={chrome} />}
 
@@ -713,9 +722,10 @@ export function ScreenPage() {
   )
 }
 
-/** The therapist's own camera, shown to the client as a small popup while the
-    therapist is speaking. Muted (their voice comes on the audio track already). */
-function TherapistVideo({ stream }: { stream: MediaStream }) {
+/** The therapist's own camera, popping up in the middle of the client's screen
+    while the therapist speaks live. Muted (their voice comes on the audio track
+    already). Kept mounted so it appears at once and fades in and out. */
+function TherapistVideo({ stream, show }: { stream: MediaStream; show: boolean }) {
   const ref = useRef<HTMLVideoElement>(null)
   useEffect(() => {
     const v = ref.current
@@ -724,8 +734,14 @@ function TherapistVideo({ stream }: { stream: MediaStream }) {
     void v.play().catch(() => {})
   }, [stream])
   return (
-    <div className="pointer-events-none absolute bottom-6 right-6 z-20 w-[min(34vw,320px)] overflow-hidden rounded-[22px] border border-white/15 bg-black shadow-2xl">
-      <video ref={ref} autoPlay playsInline muted className="aspect-[4/3] w-full -scale-x-100 object-cover" />
+    <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-6" aria-hidden={!show}>
+      <div
+        className={`w-[min(72vw,560px)] overflow-hidden rounded-[26px] border border-white/15 bg-black shadow-2xl transition duration-300 ease-out ${
+          show ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
+        }`}
+      >
+        <video ref={ref} autoPlay playsInline muted className="aspect-[4/3] w-full -scale-x-100 object-cover" />
+      </div>
     </div>
   )
 }

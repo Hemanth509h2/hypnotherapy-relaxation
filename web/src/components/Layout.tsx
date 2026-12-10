@@ -1,7 +1,7 @@
-import { Headphones, Mic, Radio, Waves } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Headphones, Mic, Radio, Square, Waves } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, matchPath, Outlet, useLocation, useRoutes, type Location } from 'react-router'
-import { KeepAliveContext, SessionVisibleContext } from '../lib/keepAlive'
+import { confirmStop, KeepAliveContext, SessionVisibleContext, type KeptSession } from '../lib/keepAlive'
 import { DescentPage } from '../pages/DescentPage'
 import { JourneyRunPage } from '../pages/JourneyRunPage'
 import { useAuth } from '../lib/auth'
@@ -53,9 +53,17 @@ export function Layout() {
   const location = useLocation()
   const { pathname } = location
   // Running sessions, by pathname, with what to call them in the return bar.
-  const [kept, setKept] = useState<Map<string, { loc: Location; label: string }>>(() => new Map())
-  const keep = useCallback((loc: Location, label: string) => {
-    setKept((m) => (m.get(loc.pathname)?.label === label ? m : new Map(m).set(loc.pathname, { loc, label })))
+  const [kept, setKept] = useState<Map<string, { loc: Location } & KeptSession>>(() => new Map())
+  const keep = useCallback((loc: Location, info: KeptSession) => {
+    setKept((m) => {
+      const was = m.get(loc.pathname)
+      return was?.label === info.label && was.running === info.running ? m : new Map(m).set(loc.pathname, { loc, ...info })
+    })
+  }, [])
+  const stops = useRef(new Map<string, () => void>())
+  const setStop = useCallback((p: string, stop: (() => void) | null) => {
+    if (stop) stops.current.set(p, stop)
+    else stops.current.delete(p)
   }, [])
   const release = useCallback((p: string) => {
     setKept((m) => {
@@ -65,19 +73,20 @@ export function Layout() {
       return n
     })
   }, [])
-  const keepAlive = useMemo(() => ({ keep, release }), [keep, release])
+  const keepAlive = useMemo(() => ({ keep, release, setStop }), [keep, release, setStop])
   const onSession = isSessionPath(pathname)
   const slots: Location[] = [...kept.values()].map((k) => k.loc)
   if (onSession && !kept.has(pathname)) slots.push(location)
   const away = [...kept.entries()].filter(([p]) => p !== pathname)
 
   // Closing or reloading the tab would end a running session.
+  const anyRunning = [...kept.values()].some((k) => k.running)
   useEffect(() => {
-    if (!kept.size) return
+    if (!anyRunning) return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [kept.size])
+  }, [anyRunning])
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(COLLAPSE_KEY) === '1'
@@ -150,15 +159,29 @@ export function Layout() {
           <TopBar />
           <div>
             {away.map(([p, k]) => (
-              <Link
+              <div
                 key={p}
-                to={k.loc.pathname + k.loc.search}
-                className="mb-6 flex items-center gap-3 rounded-full bg-brand py-2 pl-5 pr-2 text-sm font-semibold text-white shadow-[var(--shadow-lift)]"
+                className="mb-6 flex flex-wrap items-center gap-3 rounded-[26px] bg-brand py-2 pl-5 pr-2 text-sm font-semibold text-white shadow-[var(--shadow-lift)]"
               >
-                <Radio size={18} className="flex-none animate-pulse text-lime" />
-                <span className="min-w-0 flex-1">{k.label} is still running. It carries on while you look at other pages.</span>
-                <span className="flex-none rounded-full bg-lime px-4 py-2 text-xs font-extrabold text-[#0b0b0b]">Return to session</span>
-              </Link>
+                <Radio size={18} className={`flex-none text-lime ${k.running ? 'animate-pulse' : ''}`} />
+                <span className="min-w-0 flex-1">
+                  {k.running
+                    ? `${k.label} is still running, and the client still sees and hears it.`
+                    : `${k.label} has ended. Its after-session notes are waiting.`}
+                </span>
+                {k.running && (
+                  <button
+                    type="button"
+                    onClick={() => confirmStop() && stops.current.get(p)?.()}
+                    className="flex flex-none items-center gap-1.5 rounded-full bg-danger px-4 py-2 text-xs font-extrabold text-white"
+                  >
+                    <Square size={12} fill="currentColor" /> Stop session
+                  </button>
+                )}
+                <Link to={k.loc.pathname + k.loc.search} className="flex-none rounded-full bg-lime px-4 py-2 text-xs font-extrabold text-[#0b0b0b]">
+                  {k.running ? 'Return to session' : 'Open the notes'}
+                </Link>
+              </div>
             ))}
             <KeepAliveContext.Provider value={keepAlive}>
               {slots.map((loc) => (

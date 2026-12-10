@@ -47,13 +47,15 @@ export interface ScreenState {
     hear?: boolean
     /** The therapist's own camera is being offered to the client (a 4th track). */
     video?: boolean
-    /** The therapist is speaking right now (holding to speak, or mic live): the client
-        shows the therapist's video as a popup while this is true. */
+    /** The therapist is speaking live (holding to speak, or mic on): the client
+        shows the therapist's face in the middle of the screen while this is true. */
     talking?: boolean
   } | null
   /** A line for the client's device to speak aloud (TTS). `id` changes per line so the
       same text is not spoken twice; null when nothing new is to be said. */
   speak?: { id: string; text: string; lang: string } | null
+  /** The next steps' clips, for the screen to fetch ahead so each starts at once. */
+  preload?: string[]
   /** The console listens for client signals (tap = yes, hold = pause). */
   signals?: boolean
   /** Vibrate the client's phone (Android) at each exhale and on body prompts. */

@@ -2,7 +2,7 @@
    background sound), block by block. Cue cards by default; the full-script teleprompter is
    optional. A block that is not recorded yet is spoken live: its card shows,
    and you press "Done" to carry on. */
-import { FileText, Film, LifeBuoy, Mic, MonitorUp, Pause, Play, SkipBack, SkipForward, StickyNote, Volume2 } from 'lucide-react'
+import { FileText, Film, LifeBuoy, Mic, MonitorUp, Pause, Play, SkipBack, SkipForward, Square, StickyNote, Volume2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { Ambient, sceneLevels } from '../audio/ambient'
@@ -23,11 +23,12 @@ import { blockDef, planSeconds, stageSeconds } from '../lib/journey'
 import { recKey, useRecordings } from '../lib/recordings'
 import { openScreenWindow, screenSender, type ScreenState } from '../lib/screenChannel'
 import { randomId } from '../lib/camera'
-import { useKeepSessionAlive } from '../lib/keepAlive'
+import { clipSrc, preloadClips } from '../lib/clipCache'
+import { confirmStop, useKeepSessionAlive, useSessionStop } from '../lib/keepAlive'
 import { staadCancel, staadSpeak, VOICE_LANGUAGES, voiceLanguageFor, type VoiceLanguage } from '../lib/voice/staadVoice'
 import { SessionLog } from '../lib/sessionLog'
 import { BREATH_FOR_STAGE, STAGE_INFO, STAGES, type Lang, type Stage } from '../lib/stages'
-import type { Client, Journey } from '../lib/types'
+import type { Client, Journey, PlanBlock } from '../lib/types'
 
 export function JourneyRunPage() {
   const { id } = useParams()
@@ -39,7 +40,7 @@ export function JourneyRunPage() {
   const [readAloud, setReadAloud] = useState(true)
   const [stepLang, setStepLang] = useState<VoiceLanguage>('en-IN')
   const [result, setResult] = useState<{ log: SessionLog; summary: Record<string, unknown> } | null>(null)
-  useKeepSessionAlive(phase !== 'setup', 'A Guided Journey session')
+  useKeepSessionAlive(phase !== 'setup', phase === 'live', 'A Guided Journey session')
   const recs = useRecordings(journey?.client_id ?? null)
   const backdrop = useMemo(loadBackdrop, [])
 
@@ -203,7 +204,9 @@ function LivePlayer({
   const stopVoice = useRef<() => void>(() => {})
   const liveDone = useRef<() => void>(() => {})
   const skipQuiet = useRef<() => void>(() => {})
-  const live = useRef({ stage: 'alert' as Stage, dip: false, dipStart: 0, breathOn: false, grounding: false, voice: false, epoch: Date.now(), videoEpoch: Date.now(), pausedAt: null as number | null, camera: null as { want: boolean; room: string } | null, speak: null as { id: string; text: string; lang: string } | null, clip: null as string | null, clipEpoch: Date.now() })
+  const live = useRef({ stage: 'alert' as Stage, dip: false, dipStart: 0, breathOn: false, grounding: false, voice: false, epoch: Date.now(), videoEpoch: Date.now(), pausedAt: null as number | null, camera: null as { want: boolean; room: string } | null, speak: null as { id: string; text: string; lang: string } | null, clip: null as string | null, clipEpoch: Date.now(), preload: firstClips(blocks) })
+  // Fetch the opening steps' clips during the quiet lead-in (the client's screen does too).
+  useEffect(() => preloadClips(live.current.preload), [])
   const counts = useRef({ played: 0, live: 0, skipped: 0, ground: 0, dip: 0 })
   const timeIn = useRef<Record<Stage, number>>({ alert: 0, relaxed: 0, deep: 0, return: 0 })
   const ended = useRef(false)
@@ -251,8 +254,9 @@ function LivePlayer({
       sound: ambient.current ? { levels: ambient.current.getLevels(), duck: l.pausedAt ? 0 : l.grounding ? 1 : l.dip ? 0.15 : l.voice ? 0.45 : 1 } : null,
       pausedAt: l.pausedAt,
       camera: l.camera,
-      voice: { ...screenVoice(), talking: l.dip || l.voice },
+      voice: screenVoice(),
       speak: l.speak,
+      preload: l.preload,
       grounding: l.grounding,
       running: !l.pausedAt,
       ended: false,
@@ -283,6 +287,11 @@ function LivePlayer({
       ended.current = true
       gen.current++
       stopVoice.current()
+      // Nothing more goes to the client: no reading aloud, mic, camera or face.
+      staadCancel()
+      live.current.speak = null
+      voice.voice.close()
+      camera.cam.close()
       log.current.log('end', { reason })
       ambient.current?.stop(2.5)
       sender.current?.send({ ...screenState(), ended: true })
@@ -298,8 +307,9 @@ function LivePlayer({
         endedBy: reason,
       })
     },
-    [backdrop, onEnd, screenState],
+    [backdrop, onEnd, screenState, voice.voice, camera.cam],
   )
+  useSessionStop(() => finish('stopped'))
 
   /** Plays the journey from block `from` to the end. */
   const runFrom = useCallback(
@@ -317,6 +327,12 @@ function LivePlayer({
         live.current.epoch = Date.now()
         live.current.clip = def.video ?? null
         live.current.clipEpoch = Date.now()
+        // The next two steps' clips, fetched ahead here and on the client's screen.
+        live.current.preload = blocks
+          .slice(i + 1, i + 3)
+          .map((x) => blockDef(x)?.video)
+          .filter((v): v is string => !!v)
+        preloadClips(live.current.preload)
         ambient.current?.setDepth(STAGE_INFO[def.stage].depth, undefined, 4)
         push()
         const buf = buffers.current.get(b.key)
@@ -500,6 +516,7 @@ function LivePlayer({
   }
   const setDip = (held: boolean) => {
     live.current.dip = held
+    voice.hold(held)
     ambient.current?.duck(held ? 0.15 : status === 'voice' ? 0.45 : 1, undefined, held ? 0.08 : 0.4)
     if (held) {
       live.current.dipStart = Date.now()
@@ -552,6 +569,9 @@ function LivePlayer({
           />
           Breath pacer
         </label>
+        <Button size="sm" variant="danger" onClick={() => confirmStop() && finish('stopped')}>
+          <Square className="h-3.5 w-3.5" fill="currentColor" /> Stop session
+        </Button>
       </div>
       <ErrorNote>{error}</ErrorNote>
 
@@ -579,7 +599,7 @@ function LivePlayer({
           <div className="rs-card p-6">
             {cur?.video && (
               <div className="relative mb-5 overflow-hidden rounded-2xl bg-night">
-                <video key={`${cur.video}-${idx}`} src={cur.video} className="aspect-video w-full object-cover" autoPlay loop muted playsInline />
+                <video key={`${cur.video}-${idx}`} src={clipSrc(cur.video)} className="aspect-video w-full object-cover" autoPlay loop muted playsInline />
                 <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur">
                   <Film className="h-3 w-3" /> On the client screen · looping, silent
                 </span>
@@ -720,4 +740,12 @@ function spokenText(def: BlockDef, want: VoiceLanguage, lang: Lang, vars: { name
   const own = def.spoken?.[want]
   if (own) return { text: fillScript(own, vars), vlang: want }
   return { text: fillScript(def.script[lang], vars), vlang: voiceLanguageFor(lang) }
+}
+
+/** The first two steps' clips, to fetch before the journey starts. */
+function firstClips(blocks: PlanBlock[]) {
+  return blocks
+    .slice(0, 2)
+    .map((b) => blockDef(b)?.video)
+    .filter((v): v is string => !!v)
 }
