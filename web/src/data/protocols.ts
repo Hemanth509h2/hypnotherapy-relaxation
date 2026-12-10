@@ -25,6 +25,9 @@ export interface BlockDef {
   /** Full script, for recording and for the optional teleprompter. */
   script: Record<Lang, string>
   caution?: string
+  /** A short silent clip for this step (web/public/videos/...). It loops on the
+      client screen while the step is on; the voice or text-to-speech plays once. */
+  video?: string
 }
 
 export interface ProtocolDef {
@@ -42,6 +45,51 @@ export const GROUP_NAME: Record<BlockGroup, string> = {
   autogenic: 'Autogenic training',
   safeplace: 'Safe-place imagery',
 }
+
+/* Progressive muscle relaxation: 25 short steps with a glowing ball of light
+   that travels through the body. Each step has its own silent video clip
+   (web/public/videos/pmr/step-NN.mp4), shown on a loop while the step is on. */
+const PMR_STEPS: [title: string, stage: Stage, en: string, hi: string][] = [
+  ['Lie down comfortably', 'alert', 'Lie down comfortably on your back with your head slightly elevated, hands beside you and palms facing upwards.', 'पीठ के बल आराम से लेट जाइए, सिर थोड़ा ऊँचा रखिए, हाथ शरीर के बगल में और हथेलियाँ ऊपर की ओर।'],
+  ['Eyes closed, breathe gently', 'alert', 'Close your eyes and breathe gently through your nose.', 'आँखें बंद कीजिए और नाक से धीरे-धीरे साँस लीजिए।'],
+  ['The glowing yellow ball', 'relaxed', 'Visualize a small, glowing yellow ball of light.', 'रोशनी की एक छोटी, चमकती हुई पीली गेंद की कल्पना कीजिए।'],
+  ['Right foot', 'relaxed', 'Move the ball to your right foot, clench your toes for 5 seconds, and relax.', 'गेंद को अपने दाहिने पैर में ले जाइए, पैर की उंगलियों को 5 सेकंड तक भींचिए, और ढीला छोड़ दीजिए।'],
+  ['Right calf', 'relaxed', 'Move the ball to your right calf, flex your foot towards your face for 5 seconds, and relax.', 'गेंद को अपनी दाहिनी पिंडली में ले जाइए, पंजे को 5 सेकंड तक चेहरे की ओर मोड़िए, और ढीला छोड़ दीजिए।'],
+  ['Right thigh', 'relaxed', 'Move the ball to your right thigh, contract your quadriceps and hamstrings for 5 seconds, and relax.', 'गेंद को अपनी दाहिनी जाँघ में ले जाइए, जाँघ के आगे और पीछे की मांसपेशियों को 5 सेकंड तक कसिए, और ढीला छोड़ दीजिए।'],
+  ['Left foot', 'relaxed', 'Move the ball to your left foot, clench your toes for 5 seconds, and relax.', 'गेंद को अपने बाएँ पैर में ले जाइए, पैर की उंगलियों को 5 सेकंड तक भींचिए, और ढीला छोड़ दीजिए।'],
+  ['Left calf', 'relaxed', 'Move the ball to your left calf, flex your foot towards your knee for 5 seconds, and relax.', 'गेंद को अपनी बाईं पिंडली में ले जाइए, पंजे को 5 सेकंड तक घुटने की ओर मोड़िए, और ढीला छोड़ दीजिए।'],
+  ['Left thigh', 'relaxed', 'Move the ball to your left thigh, contract your quadriceps and hamstrings for 5 seconds, and relax.', 'गेंद को अपनी बाईं जाँघ में ले जाइए, जाँघ के आगे और पीछे की मांसपेशियों को 5 सेकंड तक कसिए, और ढीला छोड़ दीजिए।'],
+  ['Pelvis', 'relaxed', 'Move the ball to your pelvis, press your lower back gently against the floor for 5 seconds, and relax.', 'गेंद को अपने पेल्विस (कूल्हों के बीच) में ले जाइए, कमर के निचले हिस्से को 5 सेकंड तक धीरे से ज़मीन पर दबाइए, और ढीला छोड़ दीजिए।'],
+  ['Above the navel', 'relaxed', 'Move the ball above your navel, pull your belly button in and upwards for 5 seconds, and relax.', 'गेंद को नाभि के ऊपर ले जाइए, नाभि को 5 सेकंड तक अंदर और ऊपर की ओर खींचिए, और ढीला छोड़ दीजिए।'],
+  ['Right palm', 'relaxed', 'Move the ball to your right palm, clench your fist for 5 seconds, and relax.', 'गेंद को अपनी दाहिनी हथेली में ले जाइए, 5 सेकंड तक मुट्ठी भींचिए, और ढीला छोड़ दीजिए।'],
+  ['Right forearm', 'relaxed', 'Move the ball to your right forearm, squeeze an imaginary tennis ball for 5 seconds, and relax.', 'गेंद को अपनी दाहिनी कलाई के ऊपर वाले हिस्से (फ़ोरआर्म) में ले जाइए, 5 सेकंड तक एक काल्पनिक टेनिस बॉल को दबाइए, और ढीला छोड़ दीजिए।'],
+  ['Right upper arm', 'relaxed', 'Move the ball to your right upper arm, squeeze an imaginary watermelon between your arms for 5 seconds, and relax.', 'गेंद को अपनी दाहिनी ऊपरी बाँह में ले जाइए, 5 सेकंड तक बाँह के बीच एक काल्पनिक तरबूज़ को दबाइए, और ढीला छोड़ दीजिए।'],
+  ['Left palm', 'relaxed', 'Move the ball to your left palm, clench your fist for 5 seconds, and relax.', 'गेंद को अपनी बाईं हथेली में ले जाइए, 5 सेकंड तक मुट्ठी भींचिए, और ढीला छोड़ दीजिए।'],
+  ['Left forearm', 'relaxed', 'Move the ball to your left forearm, squeeze an imaginary tennis ball for 5 seconds, and relax.', 'गेंद को अपनी बाईं कलाई के ऊपर वाले हिस्से (फ़ोरआर्म) में ले जाइए, 5 सेकंड तक एक काल्पनिक टेनिस बॉल को दबाइए, और ढीला छोड़ दीजिए।'],
+  ['Left upper arm', 'relaxed', 'Move the ball to your left upper arm, squeeze an imaginary watermelon between your arms for 5 seconds, and relax.', 'गेंद को अपनी बाईं ऊपरी बाँह में ले जाइए, 5 सेकंड तक बाँह के बीच एक काल्पनिक तरबूज़ को दबाइए, और ढीला छोड़ दीजिए।'],
+  ['Centre of the chest', 'deep', 'Move the ball to the centre of your chest, expand and tighten your chest for 5 seconds, and relax.', 'गेंद को छाती के बीच में ले जाइए, 5 सेकंड तक छाती को फुलाकर कसिए, और ढीला छोड़ दीजिए।'],
+  ['Throat', 'deep', 'Move the ball to your throat, gently tense your neck muscles for 5 seconds, and relax.', 'गेंद को अपने गले में ले जाइए, 5 सेकंड तक गर्दन की मांसपेशियों को हल्का सा कसिए, और ढीला छोड़ दीजिए।'],
+  ['Jaw and cheeks', 'deep', 'Move the ball behind your nose, tense your jaw and cheeks as if biting an apple for 5 seconds, and relax.', 'गेंद को नाक के पीछे ले जाइए, 5 सेकंड तक जबड़े और गालों को ऐसे कसिए जैसे सेब काट रहे हों, और ढीला छोड़ दीजिए।'],
+  ['Between the eyebrows', 'deep', 'Move the ball between your eyebrows, scrunch your eyes, eyebrows and nose for 5 seconds, and relax.', 'गेंद को भौंहों के बीच ले जाइए, 5 सेकंड तक आँखें, भौंहें और नाक सिकोड़िए, और ढीला छोड़ दीजिए।'],
+  ['Up to the crown', 'deep', 'Slowly move the ball towards the crown of your head while inhaling for 4 counts and exhaling for 4 counts.', 'चार गिनती तक साँस लेते हुए और चार गिनती तक छोड़ते हुए, गेंद को धीरे-धीरे सिर के सबसे ऊपरी हिस्से की ओर ले जाइए।'],
+  ['The ball leaves', 'deep', 'Take a deep breath and visualize the yellow ball leaving through the crown of your head and disappearing.', 'एक गहरी साँस लीजिए और देखिए कि पीली गेंद सिर के ऊपर से बाहर निकलकर ग़ायब हो रही है।'],
+  ['Heavy and soft', 'deep', 'Allow your entire body to become heavy, soft and completely relaxed.', 'अपने पूरे शरीर को भारी, नरम और पूरी तरह आरामदायक हो जाने दीजिए।'],
+  ['Peace and stillness', 'deep', 'Continue breathing naturally, remain still and enjoy the feeling of peace and relaxation.', 'स्वाभाविक रूप से साँस लेते रहिए, स्थिर रहिए, और शांति और आराम के इस एहसास का आनंद लीजिए।'],
+]
+
+export const PMR_STEP_KEYS = PMR_STEPS.map((_, i) => `pmr.step${String(i + 1).padStart(2, '0')}`)
+
+const PMR_BLOCKS: BlockDef[] = PMR_STEPS.map(([title, stage, en, hi], i) => ({
+  key: PMR_STEP_KEYS[i],
+  title: `PMR ${i + 1} · ${title}`,
+  stage,
+  kind: 'standard',
+  group: 'pmr',
+  pauseAfterS: 4,
+  cue: { en: [en], hi: [hi] },
+  script: { en, hi },
+  video: `/videos/pmr/step-${String(i + 1).padStart(2, '0')}.mp4`,
+}))
 
 const B: BlockDef[] = [
   /* ------------------------------------------------------------ shared */
@@ -175,118 +223,7 @@ const B: BlockDef[] = [
   },
 
   /* ------------------------------------------------- progressive muscle relaxation */
-  {
-    key: 'pmr.intro',
-    title: 'PMR: how it works',
-    stage: 'relaxed',
-    kind: 'standard',
-    group: 'pmr',
-    pauseAfterS: 3,
-    cue: {
-      en: ['Tense each muscle group for about 5 seconds', 'Then release and notice the difference', 'Gentle tension only, never pain'],
-      hi: ['हर मांसपेशी समूह को लगभग 5 सेकंड कसें', 'फिर छोड़ें और फ़र्क महसूस करें', 'हल्का कसाव, दर्द कभी नहीं'],
-    },
-    script: {
-      en: 'We will now relax the body one part at a time. For each part, I will ask you to tense the muscles gently for a few seconds, and then to let go completely. Use only gentle tension, never enough to hurt. The letting go is the important part: notice the difference between tension and relaxation.',
-      hi: 'अब हम शरीर को एक-एक हिस्सा करके आराम देंगे। हर हिस्से के लिए मैं आपसे कुछ सेकंड के लिए मांसपेशियों को हल्का सा कसने के लिए कहूँगा/कहूँगी, और फिर पूरी तरह ढीला छोड़ने के लिए। सिर्फ़ हल्का कसाव, इतना नहीं कि दर्द हो। ढीला छोड़ना ही सबसे ज़रूरी हिस्सा है: कसाव और आराम के बीच के फ़र्क को महसूस कीजिए।',
-    },
-  },
-  {
-    key: 'pmr.hands',
-    title: 'PMR: hands and arms',
-    stage: 'relaxed',
-    kind: 'standard',
-    group: 'pmr',
-    pauseAfterS: 10,
-    cue: {
-      en: ['Make fists, tighten the arms', 'Hold… 2, 3, 4, 5', 'Release: arms heavy and loose'],
-      hi: ['मुट्ठियाँ बाँधें, बाहें कसें', 'रोकें… 2, 3, 4, 5', 'छोड़ें: बाहें भारी और ढीली'],
-    },
-    script: {
-      en: 'Start with your hands and arms. Make both hands into fists and tighten the muscles of your arms. Hold the tension… two… three… four… five. And release. Let your hands fall open, let your arms go heavy and loose. Notice the warmth and the heaviness flowing in as the tension flows out.',
-      hi: 'अपने हाथों और बाहों से शुरू कीजिए। दोनों हाथों की मुट्ठियाँ बाँधिए और बाहों की मांसपेशियों को कसिए। कसाव को रोके रखिए… दो… तीन… चार… पाँच। और छोड़ दीजिए। हाथों को खुल जाने दीजिए, बाहों को भारी और ढीला हो जाने दीजिए। महसूस कीजिए कि जैसे-जैसे कसाव बाहर जा रहा है, गर्माहट और भारीपन अंदर आ रहा है।',
-    },
-  },
-  {
-    key: 'pmr.face',
-    title: 'PMR: face and jaw',
-    stage: 'relaxed',
-    kind: 'standard',
-    group: 'pmr',
-    pauseAfterS: 10,
-    cue: {
-      en: ['Scrunch the face, clench the jaw gently', 'Hold… 5', 'Release: forehead smooth, jaw loose'],
-      hi: ['चेहरा सिकोड़ें, जबड़ा हल्का भींचें', 'रोकें… 5', 'छोड़ें: माथा सपाट, जबड़ा ढीला'],
-    },
-    script: {
-      en: 'Now your face. Gently scrunch up your face: squeeze the eyes, wrinkle the forehead, and press your teeth lightly together. Hold… two… three… four… five. And let it all go. Let your forehead become smooth, your eyes soft, and let your jaw hang loose, teeth slightly apart.',
-      hi: 'अब अपना चेहरा। धीरे से अपना चेहरा सिकोड़िए: आँखें भींचिए, माथे पर बल डालिए, और दाँतों को हल्का सा आपस में दबाइए। रोके रखिए… दो… तीन… चार… पाँच। और सब छोड़ दीजिए। माथे को सपाट हो जाने दीजिए, आँखों को नरम, और जबड़े को ढीला लटकने दीजिए, दाँत थोड़े अलग।',
-    },
-  },
-  {
-    key: 'pmr.shoulders',
-    title: 'PMR: shoulders and neck',
-    stage: 'relaxed',
-    kind: 'standard',
-    group: 'pmr',
-    pauseAfterS: 10,
-    cue: {
-      en: ['Shoulders up towards the ears', 'Hold… 5', 'Drop them: neck long and easy'],
-      hi: ['कंधे कानों की ओर ऊपर', 'रोकें… 5', 'गिरा दें: गर्दन लंबी और आरामदायक'],
-    },
-    script: {
-      en: 'Now raise your shoulders up towards your ears. Feel the tension in your shoulders and your neck. Hold… two… three… four… five. And let them drop. Let your shoulders sink down, let your neck grow long and easy. Many of us carry our worries here. Let them go.',
-      hi: 'अब अपने कंधों को कानों की ओर ऊपर उठाइए। कंधों और गर्दन में कसाव महसूस कीजिए। रोके रखिए… दो… तीन… चार… पाँच। और उन्हें गिर जाने दीजिए। कंधों को नीचे बैठ जाने दीजिए, गर्दन को लंबा और आरामदायक हो जाने दीजिए। हम में से बहुत लोग अपनी चिंताएँ यहीं रखते हैं। उन्हें जाने दीजिए।',
-    },
-  },
-  {
-    key: 'pmr.torso',
-    title: 'PMR: chest, back and stomach',
-    stage: 'deep',
-    kind: 'standard',
-    group: 'pmr',
-    pauseAfterS: 12,
-    cue: {
-      en: ['Deep breath in and hold, tighten the stomach', 'Hold… 5', 'Breathe out, release, the back sinks'],
-      hi: ['गहरी साँस लेकर रोकें, पेट कसें', 'रोकें… 5', 'साँस छोड़ें, ढीला छोड़ें, पीठ नीचे बैठे'],
-    },
-    script: {
-      en: 'Now take a deep breath in and hold it, and at the same time gently tighten the muscles of your stomach and back. Hold… two… three… four… five. And breathe out, letting everything go. Feel your back sink into the surface beneath you. Let your breathing become slow and natural again.',
-      hi: 'अब एक गहरी साँस अंदर लीजिए और रोक लीजिए, और साथ ही पेट और पीठ की मांसपेशियों को हल्का सा कसिए। रोके रखिए… दो… तीन… चार… पाँच। और साँस छोड़िए, सब कुछ ढीला छोड़ते हुए। अपनी पीठ को नीचे की सतह में बैठते हुए महसूस कीजिए। अपनी साँस को फिर से धीमा और स्वाभाविक हो जाने दीजिए।',
-    },
-  },
-  {
-    key: 'pmr.legs',
-    title: 'PMR: legs and feet',
-    stage: 'deep',
-    kind: 'standard',
-    group: 'pmr',
-    pauseAfterS: 12,
-    cue: {
-      en: ['Tighten thighs, point the toes', 'Hold… 5', 'Release: legs heavy, feet warm'],
-      hi: ['जाँघें कसें, पंजे आगे की ओर', 'रोकें… 5', 'छोड़ें: पैर भारी, तलवे गर्म'],
-    },
-    script: {
-      en: 'Now your legs and feet. Tighten your thighs and point your toes away from you. Hold… two… three… four… five. And release. Let your legs become heavy, your feet warm and loose. Feel how relaxed your legs are now, from the hips all the way down to the toes.',
-      hi: 'अब अपने पैर और तलवे। अपनी जाँघों को कसिए और पैरों की उंगलियों को आगे की ओर तानिए। रोके रखिए… दो… तीन… चार… पाँच। और छोड़ दीजिए। अपने पैरों को भारी हो जाने दीजिए, तलवों को गर्म और ढीला। महसूस कीजिए कि अब आपके पैर कितने आराम में हैं, कूल्हों से लेकर पैरों की उंगलियों तक।',
-    },
-  },
-  {
-    key: 'pmr.whole',
-    title: 'PMR: whole body',
-    stage: 'deep',
-    kind: 'standard',
-    group: 'pmr',
-    pauseAfterS: 30,
-    cue: {
-      en: ['Scan from head to toe', 'Any tension left: breathe into it, let go', 'Whole body heavy and calm'],
-      hi: ['सिर से पैर तक ध्यान', 'जहाँ कसाव बचा हो: वहाँ साँस, छोड़ें', 'पूरा शरीर भारी और शांत'],
-    },
-    script: {
-      en: 'Now let your attention travel slowly through your whole body, from the top of your head down to your toes. If you find any tension left anywhere, breathe gently into that place, and as you breathe out, let it go. Your whole body is now heavy, warm and calm.',
-      hi: 'अब अपने ध्यान को धीरे-धीरे पूरे शरीर में घूमने दीजिए, सिर के ऊपर से पैरों की उंगलियों तक। अगर कहीं भी कोई कसाव बचा हो, तो धीरे से उस जगह साँस भेजिए, और साँस छोड़ते हुए उसे जाने दीजिए। अब आपका पूरा शरीर भारी, गर्म और शांत है।',
-    },
-  },
+  ...PMR_BLOCKS,
 
   /* ------------------------------------------------- autogenic training */
   {
@@ -510,23 +447,9 @@ export const PROTOCOLS: ProtocolDef[] = [
     key: 'pmr',
     title: 'Progressive muscle relaxation',
     titleHi: 'प्रगतिशील मांसपेशी विश्राम',
-    summary: 'Tense and release each muscle group in turn. Good first protocol: concrete, easy to follow, suits anxious clients.',
-    basis: 'Jacobson; shortened form used in clinical relaxation training.',
-    blocks: [
-      'personal.welcome',
-      'common.settle',
-      'common.breath',
-      'pmr.intro',
-      'pmr.hands',
-      'pmr.face',
-      'pmr.shoulders',
-      'pmr.torso',
-      'pmr.legs',
-      'pmr.whole',
-      'common.anchor',
-      'common.return',
-      'personal.closing',
-    ],
+    summary: 'A glowing ball of light travels through the body in 25 short steps: tense each part for 5 seconds, then let go. Each step has its own video.',
+    basis: 'Jacobson’s tense-and-release, with ball-of-light imagery and paced breathing.',
+    blocks: ['personal.welcome', ...PMR_STEP_KEYS, 'common.return', 'personal.closing'],
   },
   {
     key: 'autogenic',

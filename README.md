@@ -222,6 +222,29 @@ then cut into HLS pieces as above. Each belongs to a nature sound (`scene` in
 video, and picking the video picks its sound. They belong to their YouTube
 creators: replace them with licensed footage before wider use.
 
+### Progressive muscle relaxation step clips
+
+The PMR protocol is 25 steps (a ball of light travels through the body). Each step
+has a silent 720p clip, `web/public/videos/pmr/step-01.mp4` … `step-25.mp4`, cut
+from YouTube _1h-zizAGsc (YOGABODY, "Guided Meditation (20 min) - Progressive Muscle
+Relaxation") at the moments the narration reaches that step. In a journey run, the
+current step's clip loops on the client screen with no sound, and the step text is
+read once by text-to-speech when there is no recording of it. Click any step in
+"All steps" to go straight to it. To remake a clip (times in seconds):
+
+```bash
+ffmpeg -ss 132 -to 200 -i pmr-full.mp4 -an -vf "scale=1280:720,format=yuv420p" \
+  -c:v libx264 -preset veryfast -crf 23 -maxrate 2800k -bufsize 5600k -g 48 \
+  -movflags +faststart web/public/videos/pmr/step-04.mp4
+```
+
+Step start/end: 1 86–104, 2 101–110, 3 108–132, 4 132–200, 5 200–248, 6 248–299,
+7 299–339, 8 339–383, 9 383–415, 10 415–459, 11 459–505, 12 505–561, 13 561–615,
+14 615–682, 15 682–734, 16 734–784, 17 784–845, 18 845–894, 19 894–933,
+20 933–1001, 21 1001–1052, 22 1052–1112, 23 1112–1134, 24 1134–1154, 25 1154–1174.
+Like the nature videos, they belong to their creator: replace them with licensed or
+your own footage before wider use.
+
 ## Layout
 
 ```

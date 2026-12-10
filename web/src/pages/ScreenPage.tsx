@@ -431,10 +431,14 @@ function TapToBegin({ onBegin, overlay = false }: { onBegin: () => void; overlay
       onClick={onBegin}
       className={`flex flex-col items-center gap-4 text-white outline-none ${overlay ? 'absolute inset-0 z-20 justify-center bg-black/55' : ''}`}
     >
-      <span className="flex h-24 w-24 items-center justify-center rounded-full bg-lime text-[#0b0b0b] shadow-[0_0_0_12px_rgba(198,244,58,0.18)] transition hover:scale-105">
-        <Play className="ml-1 h-10 w-10" />
+      <span className="relative flex h-24 w-24 items-center justify-center">
+        <span className="rs-ripple absolute inset-0 rounded-full border border-lime/50" />
+        <span className="rs-ripple absolute inset-0 rounded-full border border-lime/35 [animation-delay:3.5s]" />
+        <span className="relative flex h-24 w-24 items-center justify-center rounded-full bg-lime text-[#0b0b0b] shadow-[0_0_0_12px_rgba(198,244,58,0.18)] transition hover:scale-105">
+          <Play className="ml-1 h-10 w-10" />
+        </span>
       </span>
-      <span className="font-display text-2xl">Tap to begin</span>
+      <span className="font-display text-[34px] leading-tight">Tap to begin</span>
       <span className="text-sm text-white/60">Full screen, with sound</span>
     </button>
   )
@@ -566,7 +570,14 @@ export function ScreenPage() {
 
   if (!s)
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#0b0b0b] p-8 text-center text-white/80">
+      <div className="relative flex min-h-screen flex-col items-center justify-center gap-3 overflow-hidden bg-[#13201c] bg-[radial-gradient(800px_500px_at_50%_-10%,rgba(198,244,58,0.12),transparent_65%),radial-gradient(700px_600px_at_0%_110%,rgba(120,170,160,0.12),transparent_60%)] p-8 text-center text-white/80">
+        <div className="absolute left-6 top-6 flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f7f4ec]">
+            <img src="/staad-emblem.svg" alt="" width={20} height={20} />
+          </span>
+          <span className="text-[13px] font-extrabold tracking-[0.18em] text-white/80">STAAD</span>
+          <span className="font-display text-[13px] italic text-white/45">Relaxation</span>
+        </div>
         {validCode && !ready ? (
           <>
             <TapToBegin onBegin={begin} />
@@ -753,7 +764,8 @@ function CodeEntry({ badCode }: { badCode: boolean }) {
         }
       }}
     >
-      <p className="max-w-md text-sm text-white/50">
+      <h1 className="font-display text-[34px] leading-tight text-white">Welcome</h1>
+      <p className="max-w-md text-sm text-white/55">
         {badCode ? 'That link is not complete. ' : ''}Enter the 8-letter code from your therapist, or open the link they sent you.
       </p>
       <input
@@ -763,12 +775,12 @@ function CodeEntry({ badCode }: { badCode: boolean }) {
         autoFocus
         aria-label="Screen code"
         placeholder="ABCD2345"
-        className="h-12 w-56 rounded-full border border-white/20 bg-white/10 text-center font-display text-xl tracking-[0.25em] text-white outline-none focus:border-lime"
+        className="mt-2 h-14 w-64 rounded-2xl border border-white/15 bg-white/[0.07] text-center font-mono text-xl tracking-[0.3em] text-white outline-none transition placeholder:text-white/25 focus:border-lime focus:bg-white/10"
       />
       <button
         type="submit"
         disabled={!isScreenCode(clean)}
-        className="h-11 rounded-full bg-lime px-6 font-bold text-[#0b0b0b] disabled:opacity-40"
+        className="h-12 w-64 rounded-full bg-lime px-6 font-extrabold text-[#0b0b0b] shadow-[0_14px_30px_-14px_rgba(198,244,58,0.7)] transition hover:-translate-y-0.5 disabled:opacity-35 disabled:shadow-none"
       >
         Open the screen
       </button>

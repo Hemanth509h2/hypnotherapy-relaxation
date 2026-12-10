@@ -2,7 +2,7 @@
    bed), block by block. Cue cards by default; the full-script teleprompter is
    optional. A block that is not recorded yet is spoken live: its card shows,
    and you press "Done" to carry on. */
-import { FileText, LifeBuoy, MonitorUp, Pause, Play, SkipBack, SkipForward, StickyNote } from 'lucide-react'
+import { FileText, Film, LifeBuoy, Mic, MonitorUp, Pause, Play, SkipBack, SkipForward, StickyNote } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { Ambient, sceneLevels } from '../audio/ambient'
@@ -36,6 +36,7 @@ export function JourneyRunPage() {
   const [phase, setPhase] = useState<'setup' | 'live' | 'after'>('setup')
   const [stressBefore, setStressBefore] = useState<number | null>(null)
   const [useVideoSound, setUseVideoSound] = useState(false)
+  const [readAloud, setReadAloud] = useState(true)
   const [result, setResult] = useState<{ log: SessionLog; summary: Record<string, unknown> } | null>(null)
   const recs = useRecordings(journey?.client_id ?? null)
   const backdrop = useMemo(loadBackdrop, [])
@@ -62,6 +63,7 @@ export function JourneyRunPage() {
         stressBefore={stressBefore}
         backdrop={backdrop.kind === 'file' ? { ...backdrop, sound: useVideoSound && backdrop.sound } : backdrop}
         videoSound={useVideoSound}
+        readAloud={readAloud}
         onEnd={(log, summary) => {
           setResult({ log, summary })
           setPhase('after')
@@ -87,15 +89,20 @@ export function JourneyRunPage() {
   }
 
   const recorded = journey.plan.blocks.filter((b) => recs.map.get(recKey(b.key, lang))).length
+  const withVideo = journey.plan.blocks.filter((b) => BLOCKS[b.key]?.video).length
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title={journey.title} sub={`${client ? client.name : 'No client'} · about ${mmss(planSeconds(journey.plan, lang, recs.map))}`} />
-      <div className="rs-card space-y-6 p-6">
+      <PageHeader
+        eyebrow="Ready to begin"
+        title={journey.title}
+        sub={`${client ? client.name : 'No client'} · about ${mmss(planSeconds(journey.plan, lang, recs.map))} · ${journey.plan.blocks.length} steps`}
+      />
+      <div className="rs-card space-y-6 p-6 sm:p-8">
         <div>
           <div className="rs-label">Before you start: {client ? `${firstName(client)}’s` : 'the client’s'} stress right now, 0 to 10</div>
           <StressRating value={stressBefore} onChange={setStressBefore} lang={lang} />
         </div>
-        <div className="rounded-[20px] bg-paper p-4 text-sm">
+        <div className="rs-well p-4 text-sm leading-relaxed">
           {recorded === journey.plan.blocks.length ? (
             <p>Every block is recorded: the journey plays on its own. You can watch the client, hold the speak button to add a word, or ground at any time.</p>
           ) : (
@@ -111,6 +118,16 @@ export function JourneyRunPage() {
           </Button>
           <ClientScreenLink compact />
         </div>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} />
+          <span>
+            Read the steps you haven’t recorded aloud (text-to-speech)
+            <span className="block text-xs text-muted">
+              Spoken once when the step starts, on the console and on the client’s own device.
+              {withVideo > 0 && ` ${withVideo} steps also show their own silent video clip on a loop.`}
+            </span>
+          </span>
+        </label>
         {backdrop.kind === 'file' && backdrop.sound && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={useVideoSound} onChange={(e) => setUseVideoSound(e.target.checked)} />
@@ -136,6 +153,7 @@ function LivePlayer({
   stressBefore,
   backdrop,
   videoSound,
+  readAloud,
   onEnd,
 }: {
   journey: Journey
@@ -144,6 +162,7 @@ function LivePlayer({
   stressBefore: number | null
   backdrop: Backdrop
   videoSound: boolean
+  readAloud: boolean
   onEnd: (log: SessionLog, summary: Record<string, unknown>) => void
 }) {
   const lang = journey.language
@@ -168,7 +187,7 @@ function LivePlayer({
   const stopVoice = useRef<() => void>(() => {})
   const liveDone = useRef<() => void>(() => {})
   const skipQuiet = useRef<() => void>(() => {})
-  const live = useRef({ stage: 'alert' as Stage, dip: false, dipStart: 0, breathOn: false, grounding: false, voice: false, epoch: Date.now(), videoEpoch: Date.now(), pausedAt: null as number | null, camera: null as { want: boolean; room: string } | null, speak: null as { id: string; text: string; lang: string } | null })
+  const live = useRef({ stage: 'alert' as Stage, dip: false, dipStart: 0, breathOn: false, grounding: false, voice: false, epoch: Date.now(), videoEpoch: Date.now(), pausedAt: null as number | null, camera: null as { want: boolean; room: string } | null, speak: null as { id: string; text: string; lang: string } | null, clip: null as string | null, clipEpoch: Date.now() })
   const counts = useRef({ played: 0, live: 0, skipped: 0, ground: 0, dip: 0 })
   const timeIn = useRef<Record<Stage, number>>({ alert: 0, relaxed: 0, deep: 0, return: 0 })
   const ended = useRef(false)
@@ -203,7 +222,8 @@ function LivePlayer({
     const d = l.grounding ? 0 : STAGE_INFO[l.stage].depth
     return {
       scene: journey.plan.scene,
-      backdrop,
+      // A step with its own clip shows it on a loop, silent; otherwise the chosen backdrop.
+      backdrop: l.clip && !l.grounding ? { kind: 'file', url: l.clip, sound: false, label: 'Step video' } : backdrop,
       videoVolume: l.grounding ? 0.5 : 0.75 * (1 - 0.45 * d) * (l.dip ? 0.18 : 1),
       depth: d,
       stage: l.stage,
@@ -211,7 +231,7 @@ function LivePlayer({
       breathOn: l.breathOn,
       breath: BREATH_FOR_STAGE[l.stage],
       breathEpoch: l.epoch,
-      videoEpoch: l.videoEpoch,
+      videoEpoch: l.clip && !l.grounding ? l.clipEpoch : l.videoEpoch,
       sound: ambient.current ? { levels: ambient.current.getLevels(), duck: l.pausedAt ? 0 : l.grounding ? 1 : l.dip ? 0.15 : l.voice ? 0.45 : 1 } : null,
       pausedAt: l.pausedAt,
       camera: l.camera,
@@ -268,8 +288,11 @@ function LivePlayer({
         const b = blocks[i]
         const def = BLOCKS[b.key]
         setIdx(i)
+        staadCancel()
         live.current.stage = def.stage
         live.current.epoch = Date.now()
+        live.current.clip = def.video ?? null
+        live.current.clipEpoch = Date.now()
         ambient.current?.setDepth(STAGE_INFO[def.stage].depth, undefined, 4)
         push()
         const buf = buffers.current.get(b.key)
@@ -290,6 +313,14 @@ function LivePlayer({
         } else {
           setStatus('live')
           log.current.log('live', { key: b.key })
+          if (readAloud) {
+            // Read the step once; the clip keeps looping until you move on.
+            const text = fillScript(def.script[lang], { name: client ? firstName(client) : undefined, safePlace: client?.safe_place })
+            const vlang = voiceLanguageFor(lang)
+            live.current.speak = { id: randomId(), text, lang: vlang }
+            staadSpeak({ text, language: vlang, type: 'instruction' })
+            push()
+          }
           await new Promise<void>((r) => (liveDone.current = r))
           if (!alive()) return
           counts.current.live++
@@ -309,7 +340,7 @@ function LivePlayer({
       }
       if (alive()) finish('journey complete')
     },
-    [blocks, finish, push],
+    [blocks, finish, push, readAloud, lang, client],
   )
 
   // Load and decode every recording up front, so there are no gaps between blocks.
@@ -393,6 +424,7 @@ function LivePlayer({
   const jump = (to: number) => {
     if (to < 0 || to >= blocks.length) return
     stopVoice.current()
+    staadCancel()
     liveDone.current = () => {}
     if (to > idx) {
       counts.current.skipped++
@@ -409,6 +441,7 @@ function LivePlayer({
       // Shift the shared timelines by the pause, so every screen carries on where it stopped.
       const gap = Date.now() - (l.pausedAt ?? Date.now())
       l.videoEpoch += gap
+      l.clipEpoch += gap
       l.epoch += gap
       l.pausedAt = null
       log.current.log('resume')
@@ -423,6 +456,7 @@ function LivePlayer({
   const ground = () => {
     gen.current++
     stopVoice.current()
+    staadCancel()
     if (paused) {
       void ctxRef.current?.resume()
       const gap = Date.now() - (live.current.pausedAt ?? Date.now())
@@ -468,7 +502,7 @@ function LivePlayer({
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
           <div className="text-sm text-muted">{journey.title}</div>
-          <div className="font-display text-3xl font-semibold tabular-nums">{mmss(elapsed)}</div>
+          <div className="font-display text-[40px] leading-none tabular-nums">{mmss(elapsed)}</div>
         </div>
         <span className={`flex items-center gap-1.5 text-sm ${screenOpen ? 'text-ok' : 'text-faint'}`}>
           <span className={`h-2 w-2 rounded-full ${screenOpen ? 'bg-ok' : 'bg-faint'}`} />
@@ -503,7 +537,7 @@ function LivePlayer({
       </div>
 
       {status === 'grounding' ? (
-        <div className="rounded-[28px] border-2 border-danger bg-danger-soft p-6">
+        <div className="rounded-[22px] border-2 border-danger bg-danger-soft p-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-semibold text-danger">Grounding: bring the client back now</h2>
             <Button variant="danger" onClick={() => finish('grounding')}>
@@ -518,10 +552,19 @@ function LivePlayer({
         </div>
       ) : (
         <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+          <div className="space-y-5">
           <div className="rs-card p-6">
+            {cur?.video && (
+              <div className="relative mb-5 overflow-hidden rounded-2xl bg-night">
+                <video key={`${cur.video}-${idx}`} src={cur.video} className="aspect-video w-full object-cover" autoPlay loop muted playsInline />
+                <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur">
+                  <Film className="h-3 w-3" /> On the client screen · looping, silent
+                </span>
+              </div>
+            )}
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <span className="text-sm text-muted">
-                Block {idx + 1} of {blocks.length}
+              <span className="text-sm font-semibold text-muted">
+                Step {idx + 1} of {blocks.length}
               </span>
               {cur && <Pill color={STAGE_INFO[cur.stage].color}>{STAGE_INFO[cur.stage].label}</Pill>}
               {status === 'voice' && <Pill color="var(--color-ok)">Playing your recording</Pill>}
@@ -529,7 +572,7 @@ function LivePlayer({
               {status === 'quiet' && <Pill>Quiet · {Math.ceil(quietLeft)} s</Pill>}
               {paused && <Pill color="var(--color-danger)">Paused</Pill>}
             </div>
-            <h2 className="mb-3 text-2xl font-semibold">{cur?.title}</h2>
+            <h2 className="mb-3 font-display text-[30px] leading-tight">{cur?.title}</h2>
             {cur && (prompter ? (
               <p className={`max-h-[50vh] overflow-y-auto text-2xl leading-relaxed ${lang === 'hi' ? 'hi' : ''}`}>{fillScript(cur.script[lang], vars)}</p>
             ) : (
@@ -556,6 +599,40 @@ function LivePlayer({
             )}
           </div>
 
+          {/* Every step: click one to go straight to it (its clip and voice start again). */}
+          <div className="rs-card p-3">
+            <div className="flex items-baseline justify-between px-3 pb-2 pt-2">
+              <h3 className="rs-h2 !text-[19px]">All steps</h3>
+              <span className="text-xs font-semibold text-muted">Click a step to play it</span>
+            </div>
+            <ol className="max-h-[420px] space-y-0.5 overflow-y-auto pr-1">
+              {blocks.map((b, i) => {
+                const d = BLOCKS[b.key]
+                const on = i === idx
+                return (
+                  <li key={`${b.key}-${i}`}>
+                    <button
+                      onClick={() => jump(i)}
+                      aria-current={on ? 'step' : undefined}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition ${on ? 'bg-[var(--strong-bg)] text-[var(--strong-fg)]' : 'hover:bg-paper'}`}
+                    >
+                      <span
+                        className={`flex h-6 w-6 flex-none items-center justify-center rounded-full text-[10.5px] font-extrabold ${on ? 'bg-lime text-[#0b0b0b]' : i < idx ? 'bg-ok-soft text-ok' : 'bg-sand text-muted'}`}
+                      >
+                        {i + 1}
+                      </span>
+                      <span className="h-1.5 w-1.5 flex-none rounded-full" style={{ background: STAGE_INFO[d.stage].color }} />
+                      <span className={`min-w-0 flex-1 truncate ${on ? 'font-bold' : 'font-semibold'}`}>{d.title}</span>
+                      {d.video && <Film className={`h-3.5 w-3.5 flex-none ${on ? 'text-lime' : 'text-faint'}`} aria-label="Has a video clip" />}
+                      {recs.get(recKey(b.key, lang)) && <Mic className={`h-3.5 w-3.5 flex-none ${on ? 'text-lime' : 'text-faint'}`} aria-label="Recorded" />}
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
+          </div>
+
           <div className="space-y-3">
             <div className="grid grid-cols-3 gap-2">
               <Button variant="secondary" onClick={() => jump(idx - 1)} disabled={idx === 0} title="Previous block">
@@ -571,7 +648,7 @@ function LivePlayer({
             <HoldToDip onChange={setDip} className="w-full py-4" />
             <button
               onClick={ground}
-              className="flex w-full flex-col items-center gap-1 rounded-[32px] border-2 border-danger bg-white py-6 text-danger transition hover:shadow-lg"
+              className="flex w-full flex-col items-center gap-1 rounded-[22px] border-2 border-danger bg-surface py-6 text-danger transition hover:bg-danger-soft"
             >
               <LifeBuoy className="h-8 w-8" />
               <span className="text-xl font-semibold">Ground / Stop</span>
