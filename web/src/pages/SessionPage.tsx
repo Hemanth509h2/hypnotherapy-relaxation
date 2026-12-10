@@ -1,7 +1,7 @@
-import { Trash2 } from 'lucide-react'
+import { Anchor, ArrowLeft, ArrowRight, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { Button, ErrorNote, PageHeader, Spinner } from '../components/ui'
+import { Button, ErrorNote, PageHeader, SectionHead, Spinner } from '../components/ui'
 import { BLOCKS } from '../data/protocols'
 import { api } from '../lib/api'
 import { dateTime, mmss } from '../lib/format'
@@ -73,85 +73,151 @@ export function SessionPage() {
   const events = (x.events ?? []).filter((e) => e.type !== 'start')
   const grounded = events.some((e) => e.type === 'ground')
 
+  const before = x.stress_before
+  const after = x.stress_after
+  const change = before !== null && after !== null ? after - before : null
+  const who = x.client_id ? (
+    <Link className="font-bold text-ink underline decoration-line underline-offset-4 hover:decoration-ink" to={`/clients/${x.client_id}`}>
+      {x.client_name}
+    </Link>
+  ) : (
+    'Practice run'
+  )
+
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-5xl">
+      <Link to={x.client_id ? `/clients/${x.client_id}` : '/'} className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-ink">
+        <ArrowLeft className="h-4 w-4" /> {x.client_id ? x.client_name : 'Home'}
+      </Link>
       <PageHeader
+        eyebrow={x.module === 'descent' ? 'Sensory Descent session' : 'Guided Journey session'}
         title={x.module === 'descent' ? 'Sensory Descent' : x.journey_title ?? 'Guided Journey'}
         sub={
           <>
-            {x.client_id ? <Link className="font-semibold text-brand-2" to={`/clients/${x.client_id}`}>{x.client_name}</Link> : 'Practice run'} · {dateTime(x.started_at)}
+            {who} · {dateTime(x.started_at)}
             {x.ended_at ? ` · ${mmss((new Date(x.ended_at).getTime() - new Date(x.started_at).getTime()) / 1000)}` : ' · not finished'}
           </>
         }
       />
-      <div className="mb-6 grid grid-cols-3 gap-3">
-        <Tile label="Stress before" value={x.stress_before ?? '–'} />
-        <Tile label="Stress after" value={x.stress_after ?? '–'} />
-        <Tile
-          label="Change"
-          value={x.stress_before !== null && x.stress_after !== null ? `${x.stress_after - x.stress_before > 0 ? '+' : ''}${x.stress_after - x.stress_before}` : '–'}
-        />
-      </div>
-      {grounded && <div className="mb-6 rounded-[20px] bg-danger-soft px-4 py-3 text-sm text-danger">The grounding button was used in this session.</div>}
 
-      <div className="rs-card mb-6 p-5">
-        <label className="rs-label" htmlFor="n">Notes</label>
-        <textarea
-          id="n"
-          className="rs-field"
-          rows={4}
-          value={notes}
-          onChange={(e) => {
-            setNotes(e.target.value)
-            setSaved(false)
-          }}
-        />
-        <div className="mt-2 flex justify-end">
+      {/* Stress: before and after on one 0–10 scale. */}
+      <section className="rs-card mb-8 grid gap-6 p-6 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-10 sm:p-7">
+        <div className="flex items-end gap-5">
+          <Big label="Before" value={before} />
+          <ArrowRight className="mb-3 h-5 w-5 text-faint" />
+          <Big label="After" value={after} strong />
+          {change !== null && (
+            <span
+              className={`mb-2.5 rounded-full px-3 py-1 text-sm font-extrabold ${change < 0 ? 'bg-ok-soft text-ok' : change > 0 ? 'bg-danger-soft text-danger' : 'bg-sand text-muted'}`}
+            >
+              {change > 0 ? '+' : change < 0 ? '−' : '±'}
+              {Math.abs(change)}
+            </span>
+          )}
+        </div>
+        <div>
+          <div className="relative h-3 rounded-full bg-gradient-to-r from-[#dfe9c6] via-[#f1e5c6] to-[#f3d5c8]">
+            {before !== null && <Marker at={before} hollow />}
+            {after !== null && <Marker at={after} />}
+          </div>
+          <div className="mt-2 flex justify-between text-xs font-semibold text-faint">
+            <span>0 · completely calm</span>
+            <span>10 · extremely stressed</span>
+          </div>
+          {before === null && after === null && <p className="mt-3 text-sm text-muted">No stress ratings were given in this session.</p>}
+        </div>
+      </section>
+
+      {grounded && (
+        <div className="mb-8 flex items-center gap-3 rounded-2xl border border-danger/15 bg-danger-soft px-5 py-3.5 text-sm font-semibold text-danger">
+          <Anchor className="h-4 w-4 flex-none" /> The grounding button was used in this session.
+        </div>
+      )}
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <section>
+          <SectionHead title="Session log" sub="Every button press and stage change, by time into the session." />
+          <div className="rs-card px-6 py-5">
+            {events.length === 0 && <div className="py-2 text-sm text-muted">Nothing was logged.</div>}
+            <ol className="relative">
+              {events.length > 1 && <span className="absolute bottom-3 left-[67px] top-3 w-px bg-line" aria-hidden="true" />}
+              {events.map((e, i) => {
+                const st = e.type === 'stage' ? STAGE_INFO[e.stage as Stage] : undefined
+                return (
+                  <li key={i} className="relative flex items-start gap-4 py-1.5 text-sm">
+                    <span className="w-12 shrink-0 pt-px text-right font-mono text-xs text-faint tabular-nums">{mmss(e.t / 1000)}</span>
+                    <span
+                      className={`relative mt-1 h-2.5 w-2.5 flex-none rounded-full ring-4 ring-surface ${e.type === 'ground' ? 'bg-danger' : st ? '' : 'bg-[var(--line-2)]'}`}
+                      style={st ? { background: st.color } : undefined}
+                    />
+                    <span className={e.type === 'ground' ? 'font-bold text-danger' : e.type === 'stage' ? 'font-bold' : 'text-ink/85'}>{describe(e)}</span>
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
+        </section>
+
+        <aside className="space-y-4">
+          <div className="rs-card p-5">
+            <label className="rs-label" htmlFor="n">Your notes</label>
+            <textarea
+              id="n"
+              className="rs-field"
+              rows={7}
+              placeholder="What you noticed, what to try next time…"
+              value={notes}
+              onChange={(e) => {
+                setNotes(e.target.value)
+                setSaved(false)
+              }}
+            />
+            <div className="mt-3 flex justify-end">
+              <Button
+                size="sm"
+                variant={saved ? 'quiet' : 'primary'}
+                disabled={saved}
+                onClick={async () => {
+                  await api(`/sessions/${x.id}`, { method: 'PATCH', body: { notes } })
+                  setSaved(true)
+                }}
+              >
+                {saved ? 'Saved' : 'Save notes'}
+              </Button>
+            </div>
+          </div>
           <Button
-            size="sm"
-            variant="secondary"
-            disabled={saved}
+            variant="ghost"
+            className="text-danger"
             onClick={async () => {
-              await api(`/sessions/${x.id}`, { method: 'PATCH', body: { notes } })
-              setSaved(true)
+              if (!confirm('Delete this session and its log?')) return
+              await api(`/sessions/${x.id}`, { method: 'DELETE' })
+              nav(x.client_id ? `/clients/${x.client_id}` : '/')
             }}
           >
-            {saved ? 'Saved' : 'Save notes'}
+            <Trash2 className="h-4 w-4" /> Delete session
           </Button>
-        </div>
+        </aside>
       </div>
-
-      <h2 className="mb-3 text-xl font-semibold">Session log</h2>
-      <div className="rs-card divide-y divide-line">
-        {events.length === 0 && <div className="px-4 py-3 text-sm text-muted">Nothing was logged.</div>}
-        {events.map((e, i) => (
-          <div key={i} className="flex gap-4 px-4 py-2 text-sm">
-            <span className="w-14 shrink-0 font-mono text-muted tabular-nums">{mmss(e.t / 1000)}</span>
-            <span className={e.type === 'ground' ? 'font-semibold text-danger' : e.type === 'stage' ? 'font-semibold' : ''}>{describe(e)}</span>
-          </div>
-        ))}
-      </div>
-
-      <Button
-        variant="ghost"
-        className="mt-8 text-danger"
-        onClick={async () => {
-          if (!confirm('Delete this session and its log?')) return
-          await api(`/sessions/${x.id}`, { method: 'DELETE' })
-          nav(x.client_id ? `/clients/${x.client_id}` : '/')
-        }}
-      >
-        <Trash2 className="h-4 w-4" /> Delete session
-      </Button>
     </div>
   )
 }
 
-function Tile({ label, value }: { label: string; value: string | number }) {
+function Big({ label, value, strong }: { label: string; value: number | null; strong?: boolean }) {
   return (
-    <div className="rs-card p-4">
-      <div className="rs-label">{label}</div>
-      <div className="font-display text-3xl font-semibold">{value}</div>
+    <div>
+      <div className="text-xs font-bold text-muted">{label}</div>
+      <div className={`font-display text-[56px] leading-none ${strong ? 'text-ink' : 'text-muted'}`}>{value ?? '–'}</div>
     </div>
+  )
+}
+
+function Marker({ at, hollow }: { at: number; hollow?: boolean }) {
+  return (
+    <span
+      className={`absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[var(--shadow-sm)] ${hollow ? 'border-[3px] border-muted bg-surface' : 'bg-brand ring-4 ring-surface'}`}
+      style={{ left: `${at * 10}%` }}
+      title={hollow ? `Before: ${at}` : `After: ${at}`}
+    />
   )
 }
