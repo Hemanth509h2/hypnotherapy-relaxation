@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { SOUND_SCENES, DEFAULT_SCENE } from '../audio/ambient'
-import { DEFAULT_YOUTUBE, parseYouTubeId, videoForScene, type Backdrop } from '../lib/backdrop'
+import { DEFAULT_YOUTUBE, parseYouTubeId, sceneForVideo, videoForScene, type Backdrop } from '../lib/backdrop'
 
 /** One choice sets both the picture and the matching nature sound. Each scene is a
     video with its own sound layer; scenes with no video use the drawn animation. The
-    YouTube link and the "video's own sound" switch are under Advanced. */
+    video's own sound is the default; the nature mix instead, and a YouTube link,
+    are under Advanced (open). */
 export function BackdropPicker({
   backdrop,
   onBackdrop,
@@ -17,16 +18,21 @@ export function BackdropPicker({
   scene: string
   onScene: (s: string) => void
 }) {
-  const [advanced, setAdvanced] = useState(backdrop.kind === 'youtube')
+  const [advanced, setAdvanced] = useState(true)
   const [link, setLink] = useState(backdrop.kind === 'youtube' ? `https://www.youtube.com/watch?v=${backdrop.id}` : '')
   const [linkError, setLinkError] = useState<string | null>(null)
 
   // Pick a scene: its video (or the drawn animation when it has none) and its sound.
   const pick = (sceneKey: string) => {
     const v = videoForScene(sceneKey)
-    if (v) onBackdrop({ kind: 'file', url: v.url, label: v.label, sound: false })
-    else onBackdrop({ kind: 'scene' })
-    onScene(sceneKey)
+    if (v) {
+      // The video's own sound by default; the nature mix stays silent under it.
+      onBackdrop({ kind: 'file', url: v.url, label: v.label, sound: v.hasSound })
+      onScene(v.hasSound ? 'none' : sceneKey)
+    } else {
+      onBackdrop({ kind: 'scene' })
+      onScene(sceneKey)
+    }
   }
 
   const onThisVideo = (sceneKey: string) => {
@@ -50,7 +56,7 @@ export function BackdropPicker({
                 on={isOn(s.key)}
                 onClick={() => pick(s.key)}
                 title={s.label}
-                sub={v ? 'Video with its own nature sound' : 'Drawn animation with nature sound'}
+                sub={v ? 'Video with its own sound' : 'Drawn animation with nature sound'}
               />
             )
           })}
@@ -75,7 +81,7 @@ export function BackdropPicker({
                 onChange={(e) => {
                   const useVideo = e.target.checked
                   onBackdrop({ ...backdrop, sound: useVideo })
-                  onScene(useVideo ? 'none' : scene === 'none' ? DEFAULT_SCENE : scene)
+                  onScene(useVideo ? 'none' : scene !== 'none' ? scene : (sceneForVideo(backdrop.url) ?? DEFAULT_SCENE))
                 }}
               />
               Use the video’s own sound instead of the nature mix

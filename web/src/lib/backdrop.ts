@@ -30,7 +30,14 @@ export function videoForScene(scene: string) {
   return LOCAL_VIDEOS.find((v) => v.scene === scene)
 }
 
-const KEY = 'rs-backdrop'
+/** The nature-sound scene a shipped video belongs to. */
+export function sceneForVideo(url: string) {
+  return LOCAL_VIDEOS.find((v) => v.url === url)?.scene
+}
+
+// Version 2: the video's own sound became the default, so earlier saved choices
+// (saved with it off) start again from the default.
+const KEY = 'rs-backdrop-2'
 
 export function defaultBackdrop(): Backdrop {
   const local = LOCAL_VIDEOS[0]

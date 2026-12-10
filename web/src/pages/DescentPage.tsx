@@ -1098,9 +1098,151 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
             onScript={onScript}
             onFinish={(sc) => log.current.log('script-end', { key: sc.key, title: sc.title })}
           />
+          <details open className="rs-card p-5">
+            <summary className="cursor-pointer font-semibold">Advanced</summary>
+            <div className="mt-5 grid gap-8 2xl:grid-cols-2">
+              <div className="space-y-5">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={r.autopilot}
+                    onChange={(e) => {
+                      r.autopilot = e.target.checked
+                      log.current.log('autopilot', { on: r.autopilot })
+                      tick()
+                    }}
+                  />
+                  Autopilot: move through the plan on its own
+                </label>
+                <div>
+                  <div className="rs-label">Depth dial: {dial(r.depth)} of 10</div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(r.depth)}
+                    disabled={stage === 'return' || !!r.lift}
+                    onChange={(e) => {
+                      r.depth = Number(e.target.value)
+                      const st = stageForDepth(r.depth)
+                      if (STAGES.indexOf(st) !== r.stageIdx && stage !== 'return') {
+                        r.stageIdx = STAGES.indexOf(st)
+                        r.stageStart = r.elapsed
+                        r.breathEpoch = Date.now()
+                        log.current.log('stage', { stage: st, why: 'dial' })
+                      }
+                      tick()
+                    }}
+                    onPointerUp={() => log.current.log('depth', { depth: Math.round(r.depth), dial: dial(r.depth) })}
+                    className="w-full accent-[#0b0b0b]"
+                    aria-label="Depth dial"
+                  />
+                  <div className="flex justify-between text-xs text-faint">
+                    {Array.from({ length: 11 }, (_, i) => (
+                      <span key={i}>{i}</span>
+                    ))}
+                  </div>
+                  <div className="flex justify-between text-xs text-muted">
+                    <span>Alert (beta)</span>
+                    <span>Relaxed (alpha)</span>
+                    <span>Deep (theta)</span>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={r.breathOn}
+                      onChange={(e) => {
+                        r.breathOn = e.target.checked
+                        tick()
+                      }}
+                    />
+                    Breath pacer on the client screen
+                  </label>
+                  {r.breathOn && (
+                    <div className="flex flex-wrap items-center gap-2 pl-6 text-sm">
+                      <select
+                        className="rs-field w-auto py-1.5 text-sm"
+                        value={r.breathPlan.mode}
+                        onChange={(e) => {
+                          r.breathPlan = { ...r.breathPlan, mode: e.target.value as BreathMode }
+                          log.current.log('breath', { what: e.target.value === 'sigh' ? 'cyclic sighing' : 'even' })
+                          tick()
+                        }}
+                        aria-label="Breath pattern"
+                      >
+                        <option value="even">Slow, even</option>
+                        <option value="sigh">Cyclic sighing</option>
+                      </select>
+                      <Button
+                        size="sm"
+                        variant="quiet"
+                        onClick={() => {
+                          r.breathPlan = rampTo(r.breathPlan, TARGET_BPM, 120)
+                          log.current.log('breath', { what: `glide to ${TARGET_BPM} a minute` })
+                          tick()
+                        }}
+                      >
+                        Glide to {TARGET_BPM}/min
+                      </Button>
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={r.haptics}
+                          onChange={(e) => {
+                            r.haptics = e.target.checked
+                            tick()
+                          }}
+                        />
+                        Vibrate (Android)
+                      </label>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <div className="rs-label">Sound mixer</div>
+                  <Mixer
+                    levels={levels}
+                    scene={r.scene}
+                    onChange={(layer: Layer, v: number) => {
+                      const next = { ...levels, [layer]: v }
+                      setLevels(next)
+                      ambient.current?.setLevels({ [layer]: v }, 0.15)
+                      push() // to the client's device at once, not on the next clock tick
+                    }}
+                  />
+                </div>
+                <Button variant="secondary" onClick={() => finish('ended early')}>
+                  End session now
+                </Button>
+              </div>
+              <BackdropPicker
+                backdrop={r.backdrop}
+                onBackdrop={(b) => {
+                  r.backdrop = b
+                  saveBackdrop(b)
+                  log.current.log('scene', { backdrop: backdropLabel(b) })
+                  tick()
+                }}
+                scene={r.scene}
+                onScene={(scene) => {
+                  r.scene = scene
+                  const lv = sceneLevels(scene)
+                  setLevels(lv)
+                  ambient.current?.setLevels(lv, 2)
+                  push()
+                  log.current.log('scene', { scene })
+                  tick()
+                }}
+              />
+            </div>
+          </details>
         </div>
 
         <div className="space-y-4">
+          <ClientCameraPanel camera={camera} onAsk={askCamera} />
+
           <div className="rs-card overflow-hidden">
             <div className="relative aspect-video">
               <SceneView
@@ -1130,8 +1272,6 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
           </div>
 
           <VoicePanel voice={voice} onMic={setMic} onHear={setHear} onSpeak={speakToClient} speakLang={voiceLanguageFor(lang)} />
-
-          <ClientCameraPanel camera={camera} onAsk={askCamera} />
 
           <div className="rs-card p-4">
             <div className="mb-1 flex items-baseline justify-between">
@@ -1209,146 +1349,6 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
         </div>
       </div>
 
-      <details className="rs-card p-5">
-        <summary className="cursor-pointer font-semibold">Advanced</summary>
-        <div className="mt-5 grid gap-8 lg:grid-cols-2">
-          <div className="space-y-5">
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={r.autopilot}
-                onChange={(e) => {
-                  r.autopilot = e.target.checked
-                  log.current.log('autopilot', { on: r.autopilot })
-                  tick()
-                }}
-              />
-              Autopilot: move through the plan on its own
-            </label>
-            <div>
-              <div className="rs-label">Depth dial: {dial(r.depth)} of 10</div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={Math.round(r.depth)}
-                disabled={stage === 'return' || !!r.lift}
-                onChange={(e) => {
-                  r.depth = Number(e.target.value)
-                  const st = stageForDepth(r.depth)
-                  if (STAGES.indexOf(st) !== r.stageIdx && stage !== 'return') {
-                    r.stageIdx = STAGES.indexOf(st)
-                    r.stageStart = r.elapsed
-                    r.breathEpoch = Date.now()
-                    log.current.log('stage', { stage: st, why: 'dial' })
-                  }
-                  tick()
-                }}
-                onPointerUp={() => log.current.log('depth', { depth: Math.round(r.depth), dial: dial(r.depth) })}
-                className="w-full accent-[#0b0b0b]"
-                aria-label="Depth dial"
-              />
-              <div className="flex justify-between text-xs text-faint">
-                {Array.from({ length: 11 }, (_, i) => (
-                  <span key={i}>{i}</span>
-                ))}
-              </div>
-              <div className="flex justify-between text-xs text-muted">
-                <span>Alert (beta)</span>
-                <span>Relaxed (alpha)</span>
-                <span>Deep (theta)</span>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={r.breathOn}
-                  onChange={(e) => {
-                    r.breathOn = e.target.checked
-                    tick()
-                  }}
-                />
-                Breath pacer on the client screen
-              </label>
-              {r.breathOn && (
-                <div className="flex flex-wrap items-center gap-2 pl-6 text-sm">
-                  <select
-                    className="rs-field w-auto py-1.5 text-sm"
-                    value={r.breathPlan.mode}
-                    onChange={(e) => {
-                      r.breathPlan = { ...r.breathPlan, mode: e.target.value as BreathMode }
-                      log.current.log('breath', { what: e.target.value === 'sigh' ? 'cyclic sighing' : 'even' })
-                      tick()
-                    }}
-                    aria-label="Breath pattern"
-                  >
-                    <option value="even">Slow, even</option>
-                    <option value="sigh">Cyclic sighing</option>
-                  </select>
-                  <Button
-                    size="sm"
-                    variant="quiet"
-                    onClick={() => {
-                      r.breathPlan = rampTo(r.breathPlan, TARGET_BPM, 120)
-                      log.current.log('breath', { what: `glide to ${TARGET_BPM} a minute` })
-                      tick()
-                    }}
-                  >
-                    Glide to {TARGET_BPM}/min
-                  </Button>
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={r.haptics}
-                      onChange={(e) => {
-                        r.haptics = e.target.checked
-                        tick()
-                      }}
-                    />
-                    Vibrate (Android)
-                  </label>
-                </div>
-              )}
-            </div>
-            <div>
-              <div className="rs-label">Sound mixer</div>
-              <Mixer
-                levels={levels}
-                scene={r.scene}
-                onChange={(layer: Layer, v: number) => {
-                  const next = { ...levels, [layer]: v }
-                  setLevels(next)
-                  ambient.current?.setLevels({ [layer]: v }, 0.15)
-                  push() // to the client's device at once, not on the next clock tick
-                }}
-              />
-            </div>
-            <Button variant="secondary" onClick={() => finish('ended early')}>
-              End session now
-            </Button>
-          </div>
-          <BackdropPicker
-            backdrop={r.backdrop}
-            onBackdrop={(b) => {
-              r.backdrop = b
-              saveBackdrop(b)
-              log.current.log('scene', { backdrop: backdropLabel(b) })
-              tick()
-            }}
-            scene={r.scene}
-            onScene={(scene) => {
-              r.scene = scene
-              const lv = sceneLevels(scene)
-              setLevels(lv)
-              ambient.current?.setLevels(lv, 2)
-              push()
-              log.current.log('scene', { scene })
-              tick()
-            }}
-          />
-        </div>
-      </details>
     </div>
   )
 }
