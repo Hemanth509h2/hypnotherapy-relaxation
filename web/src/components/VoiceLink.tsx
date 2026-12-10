@@ -123,16 +123,16 @@ export function VoicePanel({ voice, onMic, onHear, onSpeak, speakLang = 'en-IN' 
   return (
     <div className="rs-card p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="rs-label mb-0">
+        <span className="rs-label mb-0 min-w-0">
           Your voice on the client’s device{' '}
           {links.connected > 0 && <span className="ml-1 rounded-full bg-ok px-2 py-0.5 text-white">connected</span>}
         </span>
         {micOn ? (
-          <Button size="sm" variant="secondary" onClick={() => onMic(false)}>
+          <Button size="sm" className="shrink-0 whitespace-nowrap" variant="secondary" onClick={() => onMic(false)}>
             <Mic className="h-4 w-4" /> Mic on: turn off
           </Button>
         ) : (
-          <Button size="sm" variant="secondary" onClick={() => onMic(true)} disabled={mic === 'starting'}>
+          <Button size="sm" className="shrink-0 whitespace-nowrap" variant="secondary" onClick={() => onMic(true)} disabled={mic === 'starting'}>
             <MicOff className="h-4 w-4" /> Turn on mic
           </Button>
         )}
@@ -142,13 +142,13 @@ export function VoicePanel({ voice, onMic, onHear, onSpeak, speakLang = 'en-IN' 
       {MIC_TEXT[mic] && <p className="mt-1 text-sm text-danger">{MIC_TEXT[mic]}</p>}
 
       <div className="mt-3 flex items-center justify-between gap-2">
-        <span className="rs-label mb-0">Show your face while you speak</span>
+        <span className="rs-label mb-0 min-w-0">Show your face while you speak</span>
         {voice.videoOn ? (
-          <Button size="sm" variant="quiet" onClick={() => voice.setVideo(false)}>
+          <Button size="sm" className="shrink-0 whitespace-nowrap" variant="quiet" onClick={() => voice.setVideo(false)}>
             <VideoOff className="h-4 w-4" /> Turn off
           </Button>
         ) : (
-          <Button size="sm" variant="secondary" onClick={() => voice.setVideo(true)}>
+          <Button size="sm" className="shrink-0 whitespace-nowrap" variant="secondary" onClick={() => voice.setVideo(true)}>
             <Video className="h-4 w-4" /> Show me
           </Button>
         )}
@@ -171,15 +171,15 @@ export function VoicePanel({ voice, onMic, onHear, onSpeak, speakLang = 'en-IN' 
       </p>
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
-        <span className="rs-label mb-0">
+        <span className="rs-label mb-0 min-w-0">
           Client’s voice {hear && links.clientMics > 0 && <span className="ml-1 rounded-full bg-ok px-2 py-0.5 text-white">you hear them</span>}
         </span>
         {hear ? (
-          <Button size="sm" variant="quiet" onClick={() => onHear(false)}>
+          <Button size="sm" className="shrink-0 whitespace-nowrap" variant="quiet" onClick={() => onHear(false)}>
             <EarOff className="h-4 w-4" /> Stop
           </Button>
         ) : (
-          <Button size="sm" variant="secondary" onClick={() => onHear(true)}>
+          <Button size="sm" className="shrink-0 whitespace-nowrap" variant="secondary" onClick={() => onHear(true)}>
             <Ear className="h-4 w-4" /> Ask to hear the client
           </Button>
         )}
@@ -212,9 +212,9 @@ function SpeakToClient({ onSpeak, defaultLang }: { onSpeak: (text: string, lang:
   return (
     <div className="mt-3 border-t border-line pt-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="rs-label mb-0">Type to speak to the client</span>
+        <span className="rs-label mb-0 min-w-0">Type to speak to the client</span>
         <select
-          className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold"
+          className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold"
           value={lang}
           onChange={(e) => setLang(e.target.value as VoiceLanguage)}
           aria-label="Language"
@@ -226,10 +226,10 @@ function SpeakToClient({ onSpeak, defaultLang }: { onSpeak: (text: string, lang:
           ))}
         </select>
       </div>
-      <div className="mt-2 flex items-end gap-2">
+      <div className="mt-2 flex flex-col gap-2">
         <textarea
-          className="rs-field min-h-[46px] flex-1 resize-none"
-          rows={1}
+          className="rs-field min-h-[72px] w-full resize-none"
+          rows={2}
           placeholder="Type a line and press Enter…"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -240,7 +240,7 @@ function SpeakToClient({ onSpeak, defaultLang }: { onSpeak: (text: string, lang:
             }
           }}
         />
-        <Button size="sm" variant="secondary" onClick={send} disabled={!text.trim()}>
+        <Button size="sm" variant="secondary" className="self-end whitespace-nowrap" onClick={send} disabled={!text.trim()}>
           <Send className="h-4 w-4" /> Speak
         </Button>
       </div>

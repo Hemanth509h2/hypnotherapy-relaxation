@@ -539,8 +539,21 @@ export function ScreenPage() {
   useEffect(() => {
     if (!(ready && source === 'remote')) return
     const sp = view?.speak
-    if (!sp || sp.id === lastSpokenId.current || view?.ended) return
-    lastSpokenId.current = sp.id
+    const id = sp?.id ?? null
+    if (id === lastSpokenId.current) return
+    const had = lastSpokenId.current
+    lastSpokenId.current = id
+    if (!sp) {
+      // The console moved on (new step, pause, grounding): stop the old line now.
+      if (had) {
+        staadCancel()
+        setTtsSpeaking(false)
+      }
+      return
+    }
+    if (view?.ended) return
+    // A new step's words replace the line before instead of waiting behind it.
+    if (sp.interrupt) staadCancel()
     setTtsSpeaking(true)
     staadSpeak({ text: sp.text, language: sp.lang as VoiceLanguage, type: 'instruction', onEnd: () => setTtsSpeaking(false) })
   }, [view?.speak, view?.ended, ready, source])

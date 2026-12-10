@@ -204,7 +204,7 @@ function LivePlayer({
   const stopVoice = useRef<() => void>(() => {})
   const liveDone = useRef<() => void>(() => {})
   const skipQuiet = useRef<() => void>(() => {})
-  const live = useRef({ stage: 'alert' as Stage, dip: false, dipStart: 0, breathOn: false, grounding: false, voice: false, epoch: Date.now(), videoEpoch: Date.now(), pausedAt: null as number | null, camera: null as { want: boolean; room: string } | null, speak: null as { id: string; text: string; lang: string } | null, clip: null as string | null, clipEpoch: Date.now(), preload: firstClips(blocks) })
+  const live = useRef({ stage: 'alert' as Stage, dip: false, dipStart: 0, breathOn: false, grounding: false, voice: false, epoch: Date.now(), videoEpoch: Date.now(), pausedAt: null as number | null, camera: null as { want: boolean; room: string } | null, speak: null as { id: string; text: string; lang: string; interrupt?: boolean } | null, clip: null as string | null, clipEpoch: Date.now(), preload: firstClips(blocks) })
   // Fetch the opening steps' clips during the quiet lead-in (the client's screen does too).
   useEffect(() => preloadClips(live.current.preload), [])
   const counts = useRef({ played: 0, live: 0, skipped: 0, ground: 0, dip: 0 })
@@ -265,10 +265,10 @@ function LivePlayer({
   const push = useCallback(() => sender.current?.send(screenState()), [screenState])
 
   /** The therapist typed a line: speak it on the client's screen and the console. */
-  const speakToClient = (text: string, vlang: VoiceLanguage) => {
+  const speakToClient = (text: string, vlang: VoiceLanguage, interrupt = false) => {
     const t = text.trim()
     if (!t) return
-    live.current.speak = { id: randomId(), text: t, lang: vlang }
+    live.current.speak = { id: randomId(), text: t, lang: vlang, interrupt }
     staadSpeak({ text: t, language: vlang, type: 'instruction' })
     push()
   }
@@ -278,7 +278,7 @@ function LivePlayer({
     if (!cur) return
     const { text, vlang } = spokenText(cur, stepLangRef.current, lang, vars)
     staadCancel()
-    speakToClient(text, vlang)
+    speakToClient(text, vlang, true)
   }
 
   const finish = useCallback(
@@ -323,6 +323,7 @@ function LivePlayer({
         const def = blockDef(b)!
         setIdx(i)
         staadCancel()
+        live.current.speak = null // the client stops reading the previous step at once
         live.current.stage = def.stage
         live.current.epoch = Date.now()
         live.current.clip = def.video ?? null
@@ -356,7 +357,7 @@ function LivePlayer({
           if (readAloud) {
             // Read the step once; the clip keeps looping until you move on.
             const { text, vlang } = spokenText(def, stepLangRef.current, lang, { name: client ? firstName(client) : undefined, safePlace: client?.safe_place })
-            live.current.speak = { id: randomId(), text, lang: vlang }
+            live.current.speak = { id: randomId(), text, lang: vlang, interrupt: true }
             staadSpeak({ text, language: vlang, type: 'instruction' })
             push()
           }
@@ -477,6 +478,9 @@ function LivePlayer({
     const l = live.current
     if (paused) {
       void ctx.resume()
+      // Reading aloud stopped at the pause: read the step again from its start.
+      const b = blocks[idx]
+      if (readAloud && b && !buffers.current.get(b.key) && status === 'live') readNow()
       // Shift the shared timelines by the pause, so every screen carries on where it stopped.
       const gap = Date.now() - (l.pausedAt ?? Date.now())
       l.videoEpoch += gap
@@ -486,6 +490,9 @@ function LivePlayer({
       log.current.log('resume')
     } else {
       void ctx.suspend()
+      // Stop reading aloud here and on the client's device.
+      staadCancel()
+      l.speak = null
       l.pausedAt = Date.now()
       log.current.log('pause')
     }
@@ -496,6 +503,7 @@ function LivePlayer({
     gen.current++
     stopVoice.current()
     staadCancel()
+    live.current.speak = null
     if (paused) {
       void ctxRef.current?.resume()
       const gap = Date.now() - (live.current.pausedAt ?? Date.now())
@@ -702,6 +710,7 @@ function LivePlayer({
           </div>
 
           <div className="space-y-3">
+            <ClientCameraPanel camera={camera} onAsk={askCamera} />
             <div className="grid grid-cols-3 gap-2">
               <Button variant="secondary" onClick={() => jump(idx - 1)} disabled={idx === 0} title="Previous block">
                 <SkipBack className="h-4 w-4" />
@@ -726,7 +735,6 @@ function LivePlayer({
               End session now
             </Button>
             <VoicePanel voice={voice} onMic={setMic} onHear={setHear} onSpeak={speakToClient} speakLang={voiceLanguageFor(lang)} />
-            <ClientCameraPanel camera={camera} onAsk={askCamera} />
           </div>
         </div>
       )}

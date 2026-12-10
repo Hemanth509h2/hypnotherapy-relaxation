@@ -52,8 +52,9 @@ export interface ScreenState {
     talking?: boolean
   } | null
   /** A line for the client's device to speak aloud (TTS). `id` changes per line so the
-      same text is not spoken twice; null when nothing new is to be said. */
-  speak?: { id: string; text: string; lang: string } | null
+      same text is not spoken twice. `interrupt` cuts off the line before it (a new
+      step) instead of queueing behind it. Going back to null stops what is being read. */
+  speak?: { id: string; text: string; lang: string; interrupt?: boolean } | null
   /** The next steps' clips, for the screen to fetch ahead so each starts at once. */
   preload?: string[]
   /** The console listens for client signals (tap = yes, hold = pause). */
