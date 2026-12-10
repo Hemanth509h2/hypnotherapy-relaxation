@@ -92,7 +92,7 @@ function useClientCamera(send: (m: RtcMsg) => void, want: boolean, room: string 
 
 function CameraAsk({ lang, status, onStart, onDecline }: { lang: 'en' | 'hi'; status: ClientCamStatus; onStart: () => void; onDecline: () => void }) {
   return (
-    <div className={`absolute bottom-20 left-1/2 z-10 w-[min(92vw,460px)] -translate-x-1/2 rounded-[22px] bg-[#fffdf8]/95 p-5 text-ink shadow-[0_30px_60px_-25px_rgba(0,0,0,0.6)] backdrop-blur ${lang === 'hi' ? 'hi' : ''}`}>
+    <div className={`absolute bottom-20 left-1/2 z-10 w-[min(92vw,460px)] -translate-x-1/2 rounded-[22px] bg-[#ffffff]/95 p-5 text-ink shadow-[0_30px_60px_-25px_rgba(0,0,0,0.6)] backdrop-blur ${lang === 'hi' ? 'hi' : ''}`}>
       <div className="flex items-start gap-3">
         <Video className="mt-0.5 h-6 w-6 shrink-0" />
         <div>
@@ -179,7 +179,7 @@ function useClientVoice(send: (m: VoiceMsg) => void, want: boolean, room: string
 
 function MicAsk({ lang, status, onStart, onDecline }: { lang: 'en' | 'hi'; status: MicStatus; onStart: () => void; onDecline: () => void }) {
   return (
-    <div className={`absolute bottom-20 left-1/2 z-10 w-[min(92vw,460px)] -translate-x-1/2 rounded-[22px] bg-[#fffdf8]/95 p-5 text-ink shadow-[0_30px_60px_-25px_rgba(0,0,0,0.6)] backdrop-blur ${lang === 'hi' ? 'hi' : ''}`}>
+    <div className={`absolute bottom-20 left-1/2 z-10 w-[min(92vw,460px)] -translate-x-1/2 rounded-[22px] bg-[#ffffff]/95 p-5 text-ink shadow-[0_30px_60px_-25px_rgba(0,0,0,0.6)] backdrop-blur ${lang === 'hi' ? 'hi' : ''}`}>
       <div className="flex items-start gap-3">
         <Mic className="mt-0.5 h-6 w-6 shrink-0" />
         <div>
@@ -570,9 +570,9 @@ export function ScreenPage() {
 
   if (!s)
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center gap-3 overflow-hidden bg-[#13201c] bg-[radial-gradient(800px_500px_at_50%_-10%,rgba(198,244,58,0.12),transparent_65%),radial-gradient(700px_600px_at_0%_110%,rgba(120,170,160,0.12),transparent_60%)] p-8 text-center text-white/80">
+      <div className="relative flex min-h-screen flex-col items-center justify-center gap-3 overflow-hidden bg-[#0e120f] bg-[radial-gradient(800px_500px_at_50%_-10%,rgba(198,244,58,0.12),transparent_65%),radial-gradient(700px_600px_at_0%_110%,rgba(120,170,160,0.12),transparent_60%)] p-8 text-center text-white/80">
         <div className="absolute left-6 top-6 flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f7f4ec]">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#ffffff]">
             <img src="/staad-emblem.svg" alt="" width={20} height={20} />
           </span>
           <span className="text-[13px] font-extrabold tracking-[0.18em] text-white/80">STAAD</span>

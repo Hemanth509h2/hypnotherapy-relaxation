@@ -1,52 +1,59 @@
-/* STAAD Relaxation design system: "still water at dusk".
-   Warm linen paper, deep pine ink, a dark pine rail, soft serif headings
-   (Fraunces) over a clean sans (Manrope), and STAAD's lime kept as the one bright
-   accent. Every colour lives in the tokens below. */
-@import 'tailwindcss';
+/* The STAAD design system (styles/staad-*.css, copied from STAAD's frontend) sits
+   in its own cascade layer, below Tailwind's utilities, so the two never fight. */
+@layer theme, base, staad, components, utilities;
 
-@import '@fontsource-variable/fraunces/index.css';
+@import 'tailwindcss';
+@import './styles/staad-design.css' layer(staad);
+@import './styles/staad-extras.css' layer(staad);
+
 @import '@fontsource/manrope/400.css';
 @import '@fontsource/manrope/500.css';
 @import '@fontsource/manrope/600.css';
 @import '@fontsource/manrope/700.css';
 @import '@fontsource/manrope/800.css';
+@import '@fontsource/sora/300.css';
+@import '@fontsource/sora/400.css';
+@import '@fontsource/sora/500.css';
+@import '@fontsource/sora/600.css';
 
+/* STAAD's tokens, used outside the app shell too (client screen, listen page).
+   Refreshed for the relaxation app: a calmer, warmer, airier base with soft depth,
+   keeping STAAD's black/lime brand. */
 :root {
-  --bg: #f3f0e8; /* linen paper */
-  --surface: #ece8de; /* sunken linen: wells, tracks, quiet buttons */
-  --surface-2: #fffdf8; /* cards */
-  --ink: #1b2622; /* deep pine ink */
-  --muted: #5d6862;
-  --faint: #8b938d;
-  --lime: #c6f43a; /* STAAD's brand accent, used sparingly */
-  --lime-ink: #2f4a00;
-  --sage: #dde5d6;
-  --mist: #e3eae8;
-  --line: rgba(27, 38, 34, 0.1);
-  --line-2: rgba(27, 38, 34, 0.22);
-  --field-line: rgba(27, 38, 34, 0.22);
-  --strong-bg: #1e3530; /* deep pine */
-  --strong-fg: #f7f4ec;
+  --bg: #eaede7;
+  --surface: #f3f5f0;
+  --surface-2: #ffffff;
+  --ink: #171a17;
+  --muted: #58605a;
+  --lime: #c6f43a;
+  --line: rgba(20, 28, 20, 0.12);
+  --line-2: rgba(20, 28, 20, 0.26);
+  --field-line: rgba(20, 28, 20, 0.34);
+  --strong-bg: #0e120f;
+  --strong-fg: #ffffff;
   --strong-ic-bg: #c6f43a;
   --strong-ic-fg: #0b0b0b;
-  --night: #13201c; /* the rail */
-  --night-2: #1a2a25;
-  --ok: #3f6b10;
-  --ok-soft: #e4f2c4;
+  --ok: #3d6a08;
+  --ok-soft: #e2f6a0;
   --red: #b3311f;
-  --red-soft: #fbe3dc;
+  --red-soft: #ffe2dc;
   --meter: #4f7a00;
-  --shadow-sm: 0 1px 2px rgba(27, 38, 34, 0.05);
-  --shadow-card: 0 1px 2px rgba(27, 38, 34, 0.04), 0 18px 40px -30px rgba(27, 38, 34, 0.35);
-  --shadow-lift: 0 12px 28px -14px rgba(30, 53, 48, 0.55);
-  --rs-serif: 'Fraunces Variable', 'Noto Serif Devanagari', 'Noto Serif Telugu', Georgia, serif;
-  --rs-sans: 'Manrope', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Segoe UI', system-ui, sans-serif;
-  --rail-w: 252px;
+  /* Soft depth, so cards lift off the calm background. */
+  --shadow-sm: 0 1px 2px rgba(16, 24, 16, 0.05), 0 1px 3px rgba(16, 24, 16, 0.06);
+  --shadow-card: 0 1px 2px rgba(16, 24, 16, 0.04), 0 14px 34px -22px rgba(16, 24, 16, 0.26);
+  --shadow-lift: 0 10px 24px -10px rgba(16, 24, 16, 0.28);
+  --font-display: 'Sora', 'Segoe UI', system-ui, sans-serif;
+  --font-text: 'Manrope', 'Segoe UI', system-ui, sans-serif;
+  /* Quiet tints for tiles and hovers, in STAAD's palette. */
+  --faint: #808086;
+  --sage: #e2f6a0;
+  --mist: #e7ebe3;
+  --night: #0e120f;
 }
 
 @theme inline {
-  --font-sans: var(--rs-sans);
-  --font-display: var(--rs-serif);
+  --font-sans: var(--font-text);
+  --font-display: 'Sora', 'Segoe UI', system-ui, sans-serif;
 
   --color-paper: var(--bg);
   --color-surface: var(--surface-2);
@@ -56,7 +63,7 @@
   --color-line: var(--line);
 
   --color-brand: var(--strong-bg);
-  --color-brand-2: #2b4740;
+  --color-brand-2: #2a2a2d;
   --color-mint: var(--lime);
   --color-lime: var(--lime);
   --color-sand: var(--surface);
@@ -64,11 +71,11 @@
   --color-mist: var(--mist);
   --color-night: var(--night);
 
-  /* The four stages of a session */
-  --color-alert: #c08a2c;
+  /* The four stages of a session, tuned to sit with STAAD's palette */
+  --color-alert: #c98a1c;
   --color-relaxed: #4f7a00;
-  --color-deep: #3f4f8c;
-  --color-return: #c0643f;
+  --color-deep: #3d4a8a;
+  --color-return: #c2603a;
 
   --color-danger: var(--red);
   --color-danger-soft: var(--red-soft);
@@ -78,26 +85,23 @@
 @layer base {
   html,
   body {
+    /* A calm, airy wash: a faint lime glow at the top-right, settling into warm sage. */
     background: var(--bg);
     background-image:
-      radial-gradient(1200px 700px at 105% -10%, rgba(198, 244, 58, 0.09), transparent 60%),
-      radial-gradient(1000px 640px at 30% 115%, rgba(120, 160, 150, 0.1), transparent 60%);
+      radial-gradient(1100px 620px at 100% -8%, rgba(198, 244, 58, 0.14), transparent 62%),
+      radial-gradient(900px 560px at -5% 8%, rgba(120, 150, 130, 0.1), transparent 60%),
+      linear-gradient(180deg, #eef1ea 0%, #e7ebe3 58%, #e4e8e0 100%);
     background-attachment: fixed;
     color: var(--ink);
-    font-family: var(--rs-sans);
+    font-family: var(--font-text);
     -webkit-font-smoothing: antialiased;
   }
   h1,
   h2,
   h3 {
-    font-family: var(--rs-serif);
-    font-optical-sizing: auto;
-    letter-spacing: -0.01em;
-    font-weight: 450;
-  }
-  a {
-    color: inherit;
-    text-decoration: none;
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+    font-weight: 500;
   }
   button {
     cursor: pointer;
@@ -109,217 +113,67 @@
     outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
-  input[type='checkbox'],
-  input[type='radio'],
-  input[type='range'] {
-    accent-color: var(--strong-bg);
-  }
-  ::selection {
-    background: rgba(198, 244, 58, 0.55);
-  }
 }
 
+/* Our own building blocks, drawn in STAAD's shapes: big radii, hairline borders,
+   pill-shaped fields. Named rs-* so they never clash with STAAD's .card/.field. */
 @layer components {
   .rs-card {
     background: var(--surface-2);
     border: 1px solid var(--line);
-    border-radius: 22px;
+    border-radius: 26px;
     box-shadow: var(--shadow-card);
-  }
-  /* A quieter panel: sunken linen, no shadow. */
-  .rs-well {
-    background: var(--surface);
-    border-radius: 18px;
   }
   .rs-field {
     width: 100%;
     box-sizing: border-box;
     min-height: 46px;
     border: 1px solid var(--field-line);
-    border-radius: 14px;
-    background: var(--surface-2);
-    padding: 0.6rem 0.95rem;
-    font-size: 0.93rem;
+    border-radius: 999px;
+    background: var(--surface);
+    padding: 0.55rem 1.1rem;
+    font-size: 0.92rem;
     font-weight: 600;
     color: var(--ink);
-    transition: border-color 0.15s, box-shadow 0.15s;
   }
   textarea.rs-field {
-    border-radius: 16px;
-    padding: 0.8rem 0.95rem;
+    border-radius: 22px;
+    padding: 0.8rem 1.1rem;
     font-weight: 500;
-    line-height: 1.5;
-  }
-  select.rs-field {
-    appearance: none;
-    padding-right: 2.4rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231b2622' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 0.95rem center;
-  }
-  .rs-field:hover {
-    border-color: var(--line-2);
+    line-height: 1.45;
   }
   .rs-field:focus {
-    outline: none;
-    border-color: var(--strong-bg);
-    box-shadow: 0 0 0 4px rgba(30, 53, 48, 0.12);
+    outline: 2px solid var(--ink);
+    outline-offset: 1px;
+    background: var(--surface-2);
   }
   .rs-field::placeholder {
-    color: var(--faint);
+    color: var(--muted);
     font-weight: 500;
   }
   .rs-label {
     display: block;
-    font-size: 12.5px;
+    font-size: 11.5px;
     font-weight: 700;
-    color: var(--muted);
-    margin-bottom: 0.45rem;
-  }
-  /* Small tracked caps with a lime dot: section kickers. */
-  .rs-eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.16em;
+    letter-spacing: 0.6px;
     text-transform: uppercase;
     color: var(--muted);
-  }
-  .rs-eyebrow::before {
-    content: '';
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
-    background: var(--lime);
-    box-shadow: 0 0 0 3px rgba(198, 244, 58, 0.25);
-  }
-  /* Section heading inside a page. */
-  .rs-h2 {
-    font-family: var(--rs-serif);
-    font-size: 1.45rem;
-    line-height: 1.2;
-    font-weight: 450;
-    letter-spacing: -0.01em;
-  }
-  /* A list of rows inside one card, separated by hairlines. */
-  .rs-rows > * + * {
-    border-top: 1px solid var(--line);
+    margin-bottom: 0.45rem;
   }
 }
 
 /* Hindi text reads better with Devanagari system fonts. */
 .hi {
-  font-family: 'Noto Sans Devanagari', 'Nirmala UI', 'Mangal', var(--rs-sans);
+  font-family: 'Noto Sans Devanagari', 'Nirmala UI', 'Mangal', var(--font-text);
 }
 
-/* ---------- The shell: a dark pine rail and a light work area ---------- */
-.rs-rail {
-  position: fixed;
-  inset: 0 auto 0 0;
-  width: var(--rail-w);
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 22px 14px 16px;
-  background:
-    radial-gradient(420px 300px at 0% 0%, rgba(198, 244, 58, 0.09), transparent 70%),
-    linear-gradient(180deg, var(--night-2), var(--night));
-  color: #e9efe9;
-  transition: width 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.rs-main {
-  margin-left: var(--rail-w);
-  min-height: 100vh;
-  transition: margin 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.rs-shell.is-collapsed {
-  --rail-w: 80px;
-}
-.rs-nav-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 46px;
-  padding: 0 12px;
-  border-radius: 14px;
-  font-size: 14px;
-  font-weight: 600;
-  color: rgba(233, 239, 233, 0.72);
-  white-space: nowrap;
-  transition: background 0.15s, color 0.15s;
-}
-.rs-nav-item:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
-}
-.rs-nav-item.is-active {
-  background: rgba(198, 244, 58, 0.12);
-  color: #fff;
-}
-.rs-nav-item.is-active::before {
-  content: '';
-  position: absolute;
-  left: -14px;
-  top: 11px;
-  bottom: 11px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--lime);
-}
-.rs-nav-item.is-active .rs-nav-ic {
-  color: var(--lime);
-}
-.rs-nav-ic {
-  width: 22px;
-  flex: none;
-  display: flex;
-  justify-content: center;
-}
-.rs-hide-collapsed {
-  transition: opacity 0.2s;
-}
-.rs-shell.is-collapsed .rs-hide-collapsed {
-  opacity: 0;
-  width: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.rs-shell.is-collapsed .rs-nav-item {
-  justify-content: center;
-  padding: 0;
-  gap: 0;
-}
-.rs-rail :focus-visible {
-  outline: 2px solid var(--lime);
-  outline-offset: 2px;
-}
-@media (max-width: 720px) {
-  .rs-rail {
-    inset: auto 10px 10px 10px;
-    width: auto;
-    flex-direction: row;
-    justify-content: space-around;
-    padding: 8px;
-    border-radius: 22px;
-  }
-  .rs-rail .rs-rail-only {
-    display: none;
-  }
-  .rs-main {
+/* The shell: STAAD's main area has no room for the rail on narrow screens. */
+@media (max-width: 640px) {
+  .staad-ui .main {
     margin-left: 0;
-    padding-bottom: 96px;
+    padding: 12px 12px 48px;
   }
-  .rs-nav-item {
-    padding: 0 14px;
-  }
-  .rs-nav-item .rs-hide-collapsed {
-    display: none;
-  }
-  .rs-nav-item.is-active::before {
+  .staad-ui .sb {
     display: none;
   }
 }
@@ -330,37 +184,74 @@
   animation: rs-glow 6s ease-in-out infinite;
 }
 @keyframes rs-glow {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.85;
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.15); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rs-fixation { animation: none; }
+}
+
+/* Building blocks for the page layouts, in STAAD's shapes. */
+@layer components {
+  /* A quieter panel: the sunken surface, no shadow. */
+  .rs-well {
+    background: var(--surface);
+    border-radius: 22px;
   }
-  50% {
-    transform: scale(1.15);
-    opacity: 1;
+  select.rs-field {
+    appearance: none;
+    padding-right: 2.6rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23171a17' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 1.1rem center;
+  }
+  /* Small tracked caps with a lime dot: section kickers. */
+  .rs-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .rs-eyebrow::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--lime);
+  }
+  /* Section heading inside a page. */
+  .rs-h2 {
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    line-height: 1.25;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+  }
+  /* A list of rows inside one card, separated by hairlines. */
+  .rs-rows > * + * {
+    border-top: 1px solid var(--line);
   }
 }
+
 /* A slow ripple, for the client screen's calm states. */
 .rs-ripple {
   animation: rs-ripple 7s ease-out infinite;
 }
 @keyframes rs-ripple {
-  0% {
-    transform: scale(0.6);
-    opacity: 0.5;
-  }
-  100% {
-    transform: scale(1.8);
-    opacity: 0;
-  }
+  0% { transform: scale(0.6); opacity: 0.5; }
+  100% { transform: scale(1.8); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rs-fixation,
-  .rs-ripple {
-    animation: none;
-  }
-  .rs-rail,
-  .rs-main {
-    transition: none;
-  }
+  .rs-ripple { animation: none; }
+}
+
+/* Checkboxes, radios and sliders in STAAD black. */
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'] {
+  accent-color: var(--strong-bg);
 }

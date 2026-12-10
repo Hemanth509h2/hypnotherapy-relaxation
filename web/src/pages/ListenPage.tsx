@@ -126,7 +126,7 @@ export function ListenPage() {
         {step === 'before' && (
           <div className="mt-2 space-y-5">
             <p className="font-display text-xl leading-snug">{t.before}</p>
-            <div className="rounded-[22px] bg-[#fffdf8] p-3 text-ink shadow-[0_20px_50px_-25px_rgba(0,0,0,0.6)]">
+            <div className="rounded-[22px] bg-[#ffffff] p-3 text-ink shadow-[0_20px_50px_-25px_rgba(0,0,0,0.6)]">
               <StressRating value={before} onChange={setBefore} lang={lang} large />
             </div>
             <p className="flex gap-2 text-sm text-white/70">
@@ -154,7 +154,7 @@ export function ListenPage() {
         {step === 'after' && (
           <div className="mt-6 space-y-5">
             <p className="font-display text-xl leading-snug">{t.after}</p>
-            <div className="rounded-[22px] bg-[#fffdf8] p-3 text-ink shadow-[0_20px_50px_-25px_rgba(0,0,0,0.6)]">
+            <div className="rounded-[22px] bg-[#ffffff] p-3 text-ink shadow-[0_20px_50px_-25px_rgba(0,0,0,0.6)]">
               <StressRating value={after} onChange={setAfter} lang={lang} large />
             </div>
             <Button size="lg" className="w-full !bg-lime !text-[#0b0b0b] !shadow-[0_14px_30px_-14px_rgba(198,244,58,0.7)]" onClick={finish} disabled={after === null}>
@@ -178,10 +178,10 @@ export function ListenPage() {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-[#13201c] bg-[radial-gradient(700px_420px_at_85%_-5%,rgba(198,244,58,0.13),transparent_65%),radial-gradient(600px_500px_at_0%_100%,rgba(120,170,160,0.12),transparent_60%)] px-5 py-10 text-white">
+    <div className="min-h-screen bg-[#0e120f] bg-[radial-gradient(700px_420px_at_85%_-5%,rgba(198,244,58,0.13),transparent_65%),radial-gradient(600px_500px_at_0%_100%,rgba(120,170,160,0.12),transparent_60%)] px-5 py-10 text-white">
       <div className="mx-auto max-w-md">
         <div className="mb-10 flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f7f4ec]">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#ffffff]">
             <img src="/staad-emblem.svg" alt="" width={20} height={20} />
           </span>
           <span className="text-[13px] font-extrabold tracking-[0.18em] text-white/80">STAAD</span>
