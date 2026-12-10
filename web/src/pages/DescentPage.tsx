@@ -9,7 +9,7 @@
 
    Pause holds everything still on every screen (video, nature sound, breath
    circle, teleprompter, autopilot); Resume continues from the same point. */
-import { ChevronsDown, Eye, EyeOff, Hand, LifeBuoy, MonitorUp, Pause, Play, Repeat, SkipForward, ThumbsUp } from 'lucide-react'
+import { ChevronsDown, Eye, EyeOff, Hand, LifeBuoy, Mic, Monitor, MonitorUp, Pause, Play, Repeat, SkipForward, Smartphone, ThumbsUp } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Ambient, DEFAULT_SCENE, SCENE_BY_KEY, sceneLevels, type Layer, type Levels } from '../audio/ambient'
@@ -146,6 +146,24 @@ export function DescentPage() {
 
 /* ------------------------------------------------------------------ setup */
 
+/** One numbered part of the setup form. */
+function SetupStep({ n, title, aside, children }: { n: number; title: string; aside?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="rs-card p-6">
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[var(--strong-bg)] font-display text-sm text-lime">{n}</span>
+        <h2 className="rs-h2 mr-auto !text-[21px]">{title}</h2>
+        {aside}
+      </div>
+      <div className="space-y-5">{children}</div>
+    </section>
+  )
+}
+
+/** A segment in a pill-shaped choice group. */
+const choiceClass = (on: boolean) =>
+  `rounded-full px-4 py-2 text-sm font-bold transition ${on ? 'bg-[var(--strong-bg)] text-[var(--strong-fg)] shadow-[var(--shadow-sm)]' : 'text-muted hover:text-ink'}`
+
 function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (s: Setup) => Setup) => void; onStart: () => void }) {
   const set = (p: Partial<Setup>) => setSetup((s) => ({ ...s, ...p }))
   const durations = plan(setup.lengthMin)
@@ -154,12 +172,13 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
   return (
     <>
       <PageHeader
+        eyebrow="Module 1"
         title="Sensory Descent"
         sub="Set up in under a minute. During the session the plan runs on autopilot, and you have four large buttons."
       />
       <div className="grid gap-8 lg:grid-cols-[1fr_420px]">
         <div className="space-y-6">
-          <div className="rs-card space-y-5 p-5">
+          <SetupStep n={1} title="The client and the plan">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <div className="rs-label">Client</div>
@@ -182,12 +201,12 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
             </div>
             <div>
               <div className="rs-label">Length</div>
-              <div className="flex flex-wrap gap-2">
+              <div className="inline-flex flex-wrap gap-1 rounded-full bg-sand p-1">
                 {LENGTHS.map((m) => (
                   <button
                     key={m}
                     onClick={() => set({ lengthMin: m })}
-                    className={`rounded-[20px] border px-4 py-2 text-sm font-semibold ${setup.lengthMin === m ? 'border-brand bg-brand text-white' : 'border-line bg-white hover:border-brand-2'}`}
+                    className={choiceClass(setup.lengthMin === m)}
                   >
                     {m} min
                   </button>
@@ -224,13 +243,19 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
                 </span>
               </label>
             </div>
-          </div>
+          </SetupStep>
 
-          <div className="rs-card space-y-4 p-5">
-            <label className="flex items-center gap-2 text-sm font-semibold">
-              <input type="checkbox" checked={setup.breathOn} onChange={(e) => set({ breathOn: e.target.checked })} />
-              Breath pacer on the client screen
-            </label>
+          <SetupStep
+            n={2}
+            title="Breathing"
+            aside={
+              <label className="flex items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" checked={setup.breathOn} onChange={(e) => set({ breathOn: e.target.checked })} />
+                Breath pacer on the client screen
+              </label>
+            }
+          >
+            {!setup.breathOn && <p className="text-sm text-muted">The pacer is off. Turn it on to guide the client’s breathing on their screen.</p>}
             {setup.breathOn && (
               <>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -254,7 +279,7 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
                   </div>
                   <div>
                     <div className="rs-label">Pattern</div>
-                    <div className="flex gap-2">
+                    <div className="inline-flex gap-1 rounded-full bg-sand p-1">
                       {(
                         [
                           ['even', 'Slow, even'],
@@ -264,7 +289,7 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
                         <button
                           key={m}
                           onClick={() => set({ breathMode: m })}
-                          className={`rounded-[20px] border px-3 py-2 text-sm font-semibold ${setup.breathMode === m ? 'border-brand bg-brand text-white' : 'border-line bg-white'}`}
+                          className={choiceClass(setup.breathMode === m)}
                         >
                           {l}
                         </button>
@@ -284,9 +309,9 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
                 </label>
               </>
             )}
-          </div>
+          </SetupStep>
 
-          <div className="rs-card p-5">
+          <SetupStep n={3} title="What the client sees and hears">
             <BackdropPicker
               backdrop={setup.backdrop}
               onBackdrop={(b) => {
@@ -296,7 +321,7 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
               scene={setup.scene}
               onScene={(scene) => set({ scene })}
             />
-          </div>
+          </SetupStep>
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
@@ -314,17 +339,30 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
                 </div>
               )}
             </div>
-            <div className="px-4 py-3 text-sm text-muted">Preview: {backdropLabel(setup.backdrop)}</div>
+            <div className="flex items-center justify-between gap-3 px-5 py-3.5 text-sm">
+              <span className="text-xs font-bold text-muted">Preview</span>
+              <span className="truncate font-semibold">{backdropLabel(setup.backdrop)}</span>
+            </div>
           </div>
-          <div className="rs-card space-y-3 p-4 text-sm">
-            <p>
-              <b>In the room:</b> open the client screen on a second display or TV.
-            </p>
-            <p>
-              <b>Client on their own device:</b> send them the link below. The picture, the video’s sound and the nature sound play on their device and follow your
-              console; they hear your voice on the call. On their device they can tap for “yes” and press and hold to ask for a pause.
-            </p>
-            <p>Hold the speak button (or Space) while you talk, and the sound dips.</p>
+          <div className="rs-card space-y-4 p-5 text-sm">
+            <div className="rs-h2 !text-[19px]">The client’s screen</div>
+            <ul className="space-y-2.5 leading-relaxed text-ink/85">
+              <li className="flex gap-2.5">
+                <Monitor className="mt-0.5 h-4 w-4 flex-none text-muted" />
+                <span><b>In the room:</b> open the client screen on a second display or TV.</span>
+              </li>
+              <li className="flex gap-2.5">
+                <Smartphone className="mt-0.5 h-4 w-4 flex-none text-muted" />
+                <span>
+                  <b>On their own device:</b> send them the link below. The picture and sound play on their device and follow your console; they hear your voice on
+                  the call, can tap for “yes”, and press and hold to ask for a pause.
+                </span>
+              </li>
+              <li className="flex gap-2.5">
+                <Mic className="mt-0.5 h-4 w-4 flex-none text-muted" />
+                <span>Hold the speak button (or Space) while you talk, and the sound dips.</span>
+              </li>
+            </ul>
             <ClientScreenLink />
           </div>
           <Button size="lg" className="w-full" onClick={onStart}>
