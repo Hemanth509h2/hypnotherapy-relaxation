@@ -39,6 +39,10 @@ export interface ScreenState {
   /** The therapist asks for the client's camera. `room` changes whenever the console
       restarts, so the client's device connects again. Shown on the console only. */
   camera?: { want: boolean; room: string } | null
+  /** The therapist's voice (live mic and recorded blocks) is offered to the client's
+      device. `room` changes whenever the console restarts, so the device connects again.
+      `hear`: the therapist asks to hear the client (the client allows their mic). */
+  voice?: { room: string; hear?: boolean } | null
   /** The console listens for client signals (tap = yes, hold = pause). */
   signals?: boolean
   /** Vibrate the client's phone (Android) at each exhale and on body prompts. */
@@ -65,6 +69,11 @@ type Msg =
   | { kind: 'viewers'; n: number }
   | { kind: 'signal'; sig: ClientSignal; at?: number }
   | RtcMsg
+  | VoiceMsg
+
+/** Voice setup (WebRTC): the client's device offers to receive, the console answers
+    with its voice. Kept apart from the camera so the two never disturb each other. */
+export type VoiceMsg = { kind: 'voice'; id?: string; to?: string; sdp?: RTCSessionDescriptionInit; bye?: boolean; mic?: boolean }
 
 /** Camera setup (WebRTC): the client's device offers, the console answers. */
 export type RtcMsg = { kind: 'rtc'; id?: string; to?: string; sdp?: RTCSessionDescriptionInit; bye?: boolean }
@@ -197,7 +206,7 @@ function relay(code: string, query: string, onMsg: (m: Msg) => void, onOpen?: (o
 
 // Changes the client should see at once; anything else (slow depth and volume
 // drift) is sent at most once a second.
-const IMPORTANT: (keyof ScreenState)[] = ['stage', 'grounding', 'ended', 'running', 'breathOn', 'breath', 'breathEpoch', 'backdrop', 'scene', 'lang', 'sound', 'breathPlan', 'haptics', 'pulse', 'fixation', 'pausedAt', 'camera']
+const IMPORTANT: (keyof ScreenState)[] = ['stage', 'grounding', 'ended', 'running', 'breathOn', 'breath', 'breathEpoch', 'backdrop', 'scene', 'lang', 'sound', 'breathPlan', 'haptics', 'pulse', 'fixation', 'pausedAt', 'camera', 'voice']
 
 /* ----------------------------------------------------------------- console */
 
@@ -208,6 +217,7 @@ export function screenSender(
   onAlive?: (open: boolean) => void,
   onSignal?: (sig: ClientSignal, at: number) => void,
   onRtc?: (m: RtcMsg) => void,
+  onVoice?: (m: VoiceMsg) => void,
 ) {
   const ch = new BroadcastChannel(NAME)
   let lastLocal = 0
@@ -255,6 +265,8 @@ export function screenSender(
         if (Date.now() - at < 15_000) onSignal?.(m.sig, at)
       } else if (m.kind === 'rtc' && m.id) {
         onRtc?.(m)
+      } else if (m.kind === 'voice' && m.id) {
+        onVoice?.(m)
       }
     },
     (open) => {
@@ -288,6 +300,10 @@ export function screenSender(
     rtc(m: RtcMsg) {
       conn.send(JSON.stringify(m))
     },
+    /** Voice setup answer to one client device. */
+    voice(m: VoiceMsg) {
+      conn.send(JSON.stringify(m))
+    },
     close() {
       clearInterval(watch)
       clearTimeout(trailing)
@@ -306,6 +322,7 @@ export function screenReceiver(
   code?: string,
   onRelay?: (connected: boolean) => void,
   onRtc?: (m: RtcMsg) => void,
+  onVoice?: (m: VoiceMsg) => void,
 ) {
   const ch = new BroadcastChannel(NAME)
   let lastLocal = 0
@@ -330,6 +347,7 @@ export function screenReceiver(
         'role=viewer',
         (m) => {
           if (m.kind === 'rtc') return onRtc?.(m)
+          if (m.kind === 'voice') return onVoice?.(m)
           if (m.kind !== 'state') return
           lastRemote = m.state
           // On the console's own computer the direct channel is exact: prefer it.
@@ -350,6 +368,9 @@ export function screenReceiver(
       conn?.send(JSON.stringify({ kind: 'signal', sig } satisfies Msg))
     },
     rtc(m: RtcMsg) {
+      conn?.send(JSON.stringify(m))
+    },
+    voice(m: VoiceMsg) {
       conn?.send(JSON.stringify(m))
     },
   })

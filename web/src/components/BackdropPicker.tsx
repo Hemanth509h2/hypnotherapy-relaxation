@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { PICK_SCENES } from '../audio/ambient'
-import { DEFAULT_YOUTUBE, LOCAL_VIDEOS, parseYouTubeId, type Backdrop } from '../lib/backdrop'
+import { DEFAULT_YOUTUBE, LOCAL_VIDEOS, parseYouTubeId, videoForScene, type Backdrop } from '../lib/backdrop'
 
 /** Chooses what the client sees, and which nature sound plays. */
 export function BackdropPicker({
@@ -18,6 +18,23 @@ export function BackdropPicker({
   const [linkError, setLinkError] = useState<string | null>(null)
   const fileSound = backdrop.kind === 'file' && backdrop.sound
 
+  // Each shipped video belongs to a nature sound. While a shipped video is showing,
+  // picking a sound shows its video; picking a video picks its sound (unless the
+  // video's own sound is playing alone). Backdrop first: the page may reset the
+  // sound when the backdrop changes.
+  const pickScene = (key: string) => {
+    const v = videoForScene(key)
+    if (backdrop.kind === 'file' && v && v.url !== backdrop.url) {
+      onBackdrop({ kind: 'file', url: v.url, label: v.label, sound: v.hasSound && backdrop.sound })
+    }
+    onScene(key)
+  }
+  const pickVideo = (v: (typeof LOCAL_VIDEOS)[number]) => {
+    const sound = v.hasSound && (backdrop.kind !== 'file' || backdrop.sound)
+    onBackdrop({ kind: 'file', url: v.url, label: v.label, sound })
+    if (scene !== 'none' && v.scene !== scene) onScene(v.scene)
+  }
+
   return (
     <div className="space-y-5">
       <div>
@@ -27,7 +44,7 @@ export function BackdropPicker({
             <button
               key={s.key}
               type="button"
-              onClick={() => onScene(s.key)}
+              onClick={() => pickScene(s.key)}
               className={`rounded-full border px-4 py-2 text-sm font-bold transition ${
                 scene === s.key ? 'border-transparent bg-[var(--strong-bg)] text-white' : 'border-line bg-surface hover:border-[var(--line-2)]'
               }`}
@@ -72,7 +89,7 @@ export function BackdropPicker({
             <Option
               key={v.url}
               on={backdrop.kind === 'file' && backdrop.url === v.url}
-              onClick={() => onBackdrop({ kind: 'file', url: v.url, label: v.label, sound: v.hasSound })}
+              onClick={() => pickVideo(v)}
               title={v.label}
               sub={v.hasSound ? 'Video with its own nature sound. Works offline.' : 'Video file. Works offline.'}
             >

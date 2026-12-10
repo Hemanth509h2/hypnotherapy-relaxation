@@ -1,0 +1,109 @@
+# Runs the site on one machine, with no Cloudflare account:
+#   docker compose up --build        then open http://localhost:5173
+#
+# The database is DATABASE_URL from the .env file next to this one (your Neon
+# database; .env is not committed). To use a throwaway local Postgres instead:
+#   DATABASE_URL=postgres://postgres:postgres@db:5432/relaxation \
+#   NEON_HTTP_ENDPOINT=http://neon-proxy:4444/sql \
+#   docker compose --profile local-db up --build
+#
+# - api:        the API Worker under `wrangler dev --local`. KV (recordings, home
+#               audio) and the client-screen rooms (Durable Object) are simulated
+#               and kept in the wrangler-state volume.
+# - web:        the site under Vite, forwarding /api (and the screen WebSocket) to api.
+# Only with --profile local-db:
+# - db:         Postgres, kept in the db-data volume.
+# - neon-proxy: lets the API's Neon driver (HTTP) talk to that plain Postgres.
+# - migrate:    creates or updates the tables, then exits. Against Neon, run it
+#               by hand when the schema changes: docker compose run --rm migrate
+# Edits to server/src and web/src reload without a rebuild.
+name: staad-relaxation
+
+x-local-db-url: &local-db-url postgres://postgres:postgres@db:5432/relaxation
+
+services:
+  db:
+    image: postgres:17-alpine
+    profiles: [local-db]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: relaxation
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d relaxation"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  neon-proxy:
+    image: ghcr.io/timowilhelm/local-neon-http-proxy:main
+    profiles: [local-db]
+    environment:
+      PG_CONNECTION_STRING: *local-db-url
+    depends_on:
+      db:
+        condition: service_healthy
+
+  migrate:
+    image: staad-relaxation-dev # built by the api service
+    pull_policy: never
+    profiles: [local-db]
+    command: ["node", "server/scripts/migrate.mjs"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+        required: false
+    restart: "no"
+
+  api:
+    # Builds the one image that api, web and migrate share. Only this service
+    # builds it: two services building the same image at once clash.
+    build: .
+    image: staad-relaxation-dev
+    working_dir: /app/server
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      # Empty for Neon; the local-db profile points it at neon-proxy.
+      NEON_HTTP_ENDPOINT: ${NEON_HTTP_ENDPOINT:-}
+      PUBLIC_URL: http://localhost:5173
+      THERAPIST_NAME: Therapist
+    # The settings above reach the Worker through an env file (as server/.dev.vars would).
+    command:
+      - sh
+      - -c
+      - >-
+        env | grep -E '^(DATABASE_URL|NEON_HTTP_ENDPOINT|PUBLIC_URL|THERAPIST_NAME)=' > /tmp/api.env &&
+        exec npx wrangler dev --local --ip 0.0.0.0 --port 4300 --persist-to /data/wrangler --env-file /tmp/api.env
+    volumes:
+      - ./server/src:/app/server/src
+      - wrangler-state:/data/wrangler
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+        required: false
+      neon-proxy:
+        condition: service_started
+        required: false
+
+  web:
+    image: staad-relaxation-dev # built by the api service
+    pull_policy: never
+    working_dir: /app/web
+    command: ["npx", "vite", "--host", "0.0.0.0", "--port", "5173"]
+    environment:
+      API_URL: http://api:4300
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./web/src:/app/web/src
+      - ./web/public:/app/web/public
+    depends_on:
+      - api
+
+volumes:
+  db-data:
+  wrangler-state:

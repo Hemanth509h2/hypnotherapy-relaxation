@@ -63,8 +63,8 @@ export const SCENES: SceneDef[] = [
   { key: 'ocean', label: 'Ocean shore', water: 'ocean', levels: { ocean: 0.75, wind: 0.2, birds: 0.1 }, ...VIS.ocean },
   { key: 'mountainWind', label: 'Mountain wind', water: 'stream', levels: { wind: 0.55, leaves: 0.2, birds: 0.15, stream: 0.2 }, ...VIS.mountain },
   { key: 'night', label: 'Night meadow', water: 'stream', levels: { night: 0.5, wind: 0.15, pad: 0.3 }, ...VIS.night },
+  { key: 'forest', label: 'Forest', water: 'stream', levels: { wind: 0.35, birds: 0.55, stream: 0.2 }, ...VIS.forest },
   // Earlier scene keys, still used by saved journeys.
-  { key: 'forest', label: 'Forest', hidden: true, water: 'stream', levels: { wind: 0.35, birds: 0.55, stream: 0.2 }, ...VIS.forest },
   { key: 'rain', label: 'Gentle rain', hidden: true, water: 'rain', levels: { rain: 0.6, pad: 0.25, wind: 0.12 }, ...VIS.rain },
   { key: 'river', label: 'Mountain river', hidden: true, water: 'stream', levels: { stream: 0.6, birds: 0.3, wind: 0.15 }, ...VIS.mountain },
 ]

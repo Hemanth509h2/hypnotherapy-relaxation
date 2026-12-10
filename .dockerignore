@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/.wrangler
+**/.dev.vars
+**/.env
+**/*.log
+**/*.tsbuildinfo
+.git
+# Large media stays on the host; docker-compose.yml mounts web/public instead.
+web/public/videos/
+web/video-source/

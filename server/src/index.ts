@@ -40,7 +40,7 @@ app.use('*', async (c, next) => {
 })
 app.use('*', sameSiteOnly)
 app.use('*', async (c, next) => {
-  c.set('db', makeDb(c.env.DATABASE_URL))
+  c.set('db', makeDb(c.env.DATABASE_URL, c.env.NEON_HTTP_ENDPOINT))
   await next()
 })
 

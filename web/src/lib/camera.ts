@@ -10,13 +10,13 @@
    connect; the console then says so. */
 import type { RtcMsg } from './screenChannel'
 
-const ICE: RTCConfiguration = { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] }
+export const ICE: RTCConfiguration = { bundlePolicy: 'max-bundle', iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] }
 
 export const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('')
 
 /** Wait until the connection details are gathered (or a short timeout), so one
     message carries everything. */
-function gathered(pc: RTCPeerConnection, ms = 2500) {
+export function gathered(pc: RTCPeerConnection, ms = 2500) {
   if (pc.iceGatheringState === 'complete') return Promise.resolve()
   return new Promise<void>((done) => {
     const t = setTimeout(done, ms)
@@ -112,7 +112,7 @@ export class ClientCamera {
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 20 } },
-        audio: false, // the voice is on the call; sound here would echo
+        audio: false, // video only: the client's sound is not sent
       })
     } catch (e) {
       this.onStatus((e as DOMException)?.name === 'NotAllowedError' ? 'denied' : 'error')

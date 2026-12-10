@@ -1,4 +1,4 @@
-import { Maximize, Play, Video, Volume2 } from 'lucide-react'
+import { Maximize, Mic, Play, Video, Volume2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Ambient } from '../audio/ambient'
@@ -6,7 +6,8 @@ import { BreathPacer, breathPhase } from '../components/BreathPacer'
 import { SceneView, unmuteBackdropVideos } from '../components/SceneView'
 import { breathAt } from '../lib/breath'
 import { ClientCamera, type ClientCamStatus } from '../lib/camera'
-import { isScreenCode, screenReceiver, type ClientSignal, type RtcMsg, type ScreenSource, type ScreenState } from '../lib/screenChannel'
+import { isScreenCode, screenReceiver, type ClientSignal, type RtcMsg, type ScreenSource, type ScreenState, type VoiceMsg } from '../lib/screenChannel'
+import { ClientVoice, type ClientVoiceStatus, type MicStatus } from '../lib/voice'
 import { STAGE_INFO } from '../lib/stages'
 
 const COMING_BACK = {
@@ -92,6 +93,81 @@ function CameraAsk({ lang, status, onStart, onDecline }: { lang: 'en' | 'hi'; st
         </button>
         <button onClick={onStart} className="h-10 rounded-full bg-lime px-5 text-sm font-bold text-[#0b0b0b]">
           {status === 'off' ? CAM_TEXT.on[lang] : CAM_TEXT.retry[lang]}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+const MIC_TEXT = {
+  ask: { en: 'Your therapist would like to hear you.', hi: 'आपके थेरेपिस्ट आपको सुनना चाहते हैं।' },
+  only: {
+    en: 'Only your therapist hears you. It is not recorded, and you can turn it off at any time.',
+    hi: 'आपको केवल आपके थेरेपिस्ट सुनते हैं। यह रिकॉर्ड नहीं होता, और आप इसे कभी भी बंद कर सकते हैं।',
+  },
+  on: { en: 'Turn on microphone', hi: 'माइक्रोफ़ोन चालू करें' },
+  live: { en: 'Microphone on · your therapist hears you', hi: 'माइक्रोफ़ोन चालू · आपके थेरेपिस्ट सुन रहे हैं' },
+  denied: {
+    en: 'The microphone is blocked. Allow it for this site in your browser settings, then try again.',
+    hi: 'माइक्रोफ़ोन बंद है। ब्राउज़र सेटिंग में इस साइट के लिए अनुमति दें, फिर दोबारा कोशिश करें।',
+  },
+  error: { en: 'The microphone could not start on this device.', hi: 'इस डिवाइस पर माइक्रोफ़ोन शुरू नहीं हो सका।' },
+}
+
+/** The therapist's voice (live mic and recorded blocks), on the client's own device
+    only: a screen on the therapist's computer would echo it in the room. When the
+    therapist asks (`hear`), the client may also turn on their own mic. */
+function useClientVoice(send: (m: VoiceMsg) => void, want: boolean, room: string | undefined, hear: boolean) {
+  const sendRef = useRef(send)
+  sendRef.current = send
+  const [, setStatus] = useState<ClientVoiceStatus>('off')
+  const [mic, setMic] = useState<MicStatus>('off')
+  const [dismissed, setDismissed] = useState<string | null>(null)
+  const voice = useMemo(() => new ClientVoice((m) => sendRef.current(m), () => soundCtx, setStatus, setMic), [])
+  useEffect(() => {
+    if (!want) {
+      if (voice.on) voice.stop()
+      return
+    }
+    // First connection, or the therapist's console restarted: connect again.
+    void voice.start()
+  }, [want, room, voice])
+  // The therapist stopped listening: the mic goes off at once.
+  useEffect(() => {
+    if (!hear && voice.micOn) void voice.setMic(false)
+  }, [hear, voice])
+  useEffect(() => () => voice.stop(), [voice])
+  const asking = want && hear
+  return {
+    handle: (m: VoiceMsg) => void voice.handle(m),
+    mic,
+    showAsk: asking && dismissed !== room && (mic === 'off' || mic === 'denied' || mic === 'error'),
+    live: asking && mic === 'on',
+    start: () => void voice.setMic(true),
+    decline: () => setDismissed(room ?? null),
+    stop: () => {
+      void voice.setMic(false)
+      setDismissed(room ?? null)
+    },
+  }
+}
+
+function MicAsk({ lang, status, onStart, onDecline }: { lang: 'en' | 'hi'; status: MicStatus; onStart: () => void; onDecline: () => void }) {
+  return (
+    <div className={`absolute bottom-20 left-1/2 z-10 w-[min(92vw,460px)] -translate-x-1/2 rounded-[28px] bg-white/95 p-5 text-ink shadow-xl ${lang === 'hi' ? 'hi' : ''}`}>
+      <div className="flex items-start gap-3">
+        <Mic className="mt-0.5 h-6 w-6 shrink-0" />
+        <div>
+          <p className="font-semibold">{status === 'denied' ? MIC_TEXT.denied[lang] : status === 'error' ? MIC_TEXT.error[lang] : MIC_TEXT.ask[lang]}</p>
+          <p className="mt-1 text-sm text-muted">{MIC_TEXT.only[lang]}</p>
+        </div>
+      </div>
+      <div className="mt-4 flex justify-end gap-2">
+        <button onClick={onDecline} className="h-10 rounded-full border border-line px-4 text-sm font-semibold">
+          {CAM_TEXT.notNow[lang]}
+        </button>
+        <button onClick={onStart} className="h-10 rounded-full bg-lime px-5 text-sm font-bold text-[#0b0b0b]">
+          {status === 'off' ? MIC_TEXT.on[lang] : CAM_TEXT.retry[lang]}
         </button>
       </div>
     </div>
@@ -361,6 +437,7 @@ export function ScreenPage() {
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const receiver = useRef<ReturnType<typeof screenReceiver> | null>(null)
   const onRtc = useRef<(m: RtcMsg) => void>(() => {})
+  const onVoice = useRef<(m: VoiceMsg) => void>(() => {})
 
   useEffect(() => {
     document.title = 'Relax'
@@ -372,6 +449,7 @@ export function ScreenPage() {
       validCode,
       setRelayUp,
       (m) => onRtc.current(m),
+      (m) => onVoice.current(m),
     )
     receiver.current = r
     return () => {
@@ -399,6 +477,8 @@ export function ScreenPage() {
   // Camera only from the client's own device (never the screen on the therapist's computer).
   const camera = useClientCamera((m) => receiver.current?.rtc(m), ready && source === 'remote' && !!s?.camera?.want && !s?.ended, s?.camera?.room)
   onRtc.current = camera.handle
+  const voice = useClientVoice((m) => receiver.current?.voice(m), ready && source === 'remote' && !!s?.voice && !s?.ended, s?.voice?.room, !!s?.voice?.hear)
+  onVoice.current = voice.handle
 
   // The screen-awake lock is dropped when the tab is hidden; take it again on return.
   useEffect(() => {
@@ -489,6 +569,19 @@ export function ScreenPage() {
       )}
 
       {camera.showAsk && <CameraAsk lang={lang} status={camera.status} onStart={camera.start} onDecline={camera.decline} />}
+      {/* One question at a time: the camera's first, if both are asked. */}
+      {voice.showAsk && !camera.showAsk && <MicAsk lang={lang} status={voice.mic} onStart={voice.start} onDecline={voice.decline} />}
+      {voice.live && (
+        <div
+          className={`absolute left-4 z-10 flex items-center gap-3 rounded-full bg-black/55 py-1.5 pr-1.5 pl-4 text-sm text-white ${camera.live ? 'top-16' : 'top-4'} ${lang === 'hi' ? 'hi' : ''}`}
+        >
+          <span className="h-2 w-2 rounded-full bg-red-500" />
+          {MIC_TEXT.live[lang]}
+          <button onClick={voice.stop} className="rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-ink">
+            {CAM_TEXT.off[lang]}
+          </button>
+        </div>
+      )}
       {camera.live && (
         <div className={`absolute top-4 left-4 z-10 flex items-center gap-3 rounded-full bg-black/55 py-1.5 pr-1.5 pl-4 text-sm text-white ${lang === 'hi' ? 'hi' : ''}`}>
           <span className="h-2 w-2 rounded-full bg-red-500" />

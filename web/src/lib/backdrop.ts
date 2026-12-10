@@ -15,10 +15,20 @@ export type Backdrop =
 
 export const DEFAULT_YOUTUBE = { id: 'TfuNwm3D3Qc', label: 'Mountains, drone view (4K)' }
 
-/** Videos shipped with the site (see the README for how to add one). */
-export const LOCAL_VIDEOS: { url: string; label: string; hasSound: boolean }[] = [
-  { url: '/videos/mountains/index.m3u8', label: 'Alpine mountains (with sound)', hasSound: true },
+/** Videos shipped with the site (see the README for how to add one). Each belongs
+    to a nature-sound scene: picking that sound shows its video, and the reverse. */
+export const LOCAL_VIDEOS: { url: string; label: string; hasSound: boolean; scene: string }[] = [
+  { url: '/videos/mountains/index.m3u8', label: 'Alpine mountains (with sound)', hasSound: true, scene: 'mountainWind' },
+  { url: '/videos/stream/index.m3u8', label: 'Mountain stream (with sound)', hasSound: true, scene: 'forestRiver' },
+  { url: '/videos/ocean/index.m3u8', label: 'Ocean waves (with sound)', hasSound: true, scene: 'ocean' },
+  { url: '/videos/forest/index.m3u8', label: 'Forest (with sound)', hasSound: true, scene: 'forest' },
+  { url: '/videos/night-sky/index.m3u8', label: 'Starry night sky (with sound)', hasSound: true, scene: 'night' },
 ]
+
+/** The shipped video that belongs to a nature-sound scene, if there is one. */
+export function videoForScene(scene: string) {
+  return LOCAL_VIDEOS.find((v) => v.scene === scene)
+}
 
 const KEY = 'rs-backdrop'
 

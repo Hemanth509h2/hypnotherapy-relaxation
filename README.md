@@ -49,6 +49,16 @@ This follows the review's "Recommended first version".
   mix, following the mixer, depth, the dip while the therapist speaks, and
   grounding. A screen on the therapist's own computer stays silent (the console
   already plays the mix there).
+  - **Voices, both ways, with no Zoom or Meet.** The console's *Your voice on the
+    client's device* panel sends the therapist's microphone (after "Turn on mic")
+    and, in journeys, the recorded blocks as they play, straight to every client
+    screen open on another device. **Ask to hear the client** asks the client's
+    screen for their microphone; the client allows it with a tap and can turn it
+    off any time. All of it is WebRTC, peer to peer; the relay only carries the
+    setup messages (kind `voice`). Nothing is recorded. Pausing a journey
+    silences the recordings but not the mic. Use headphones on the console, and
+    leave the mic off when the session is on Zoom or Meet. Like the camera, a few
+    strict networks cannot connect without a TURN server; the panel says so.
   - All screens play the video on one shared timeline, so two devices in a room
     don't echo: each device lines its clock up with the server (`/api/time`) and
     nudges its playback speed by a few percent to stay within about 30 ms.
@@ -60,8 +70,8 @@ This follows the review's "Recommended first version".
 - Brainwave names (alpha, theta) appear only on the therapist's screen. The
   client sees "Relaxing", "Deeper" and so on.
 
-**Left for later** (per the review): EEG headband, heart rate, phone vibration,
-the full 17-feature console, and a built-in voice channel.
+**Left for later** (per the review): EEG headband, heart rate, and the full
+17-feature console. (Phone vibration on Android and two-way voice are built in.)
 
 > The Hindi scripts are first drafts. A Hindi-speaking therapist should review
 > them before recording.
@@ -134,6 +144,27 @@ Local development uses the **live** database and the **live** audio store (the
 KV binding is marked `remote`), so anything created locally appears on the live
 site too.
 
+## Docker (everything on one machine)
+
+`docker compose up --build`, then open http://localhost:5173. This needs no
+Cloudflare account and no Neon database:
+
+- **db**: Postgres, kept in the `db-data` volume.
+- **neon-proxy**: a Neon-compatible HTTP proxy, so the API's Neon driver can talk
+  to plain Postgres. The API reaches it through `NEON_HTTP_ENDPOINT`.
+- **migrate**: creates the tables, then exits.
+- **api**: the API Worker under `wrangler dev --local`. KV (recordings, home audio)
+  and the client-screen rooms are simulated and kept in the `wrangler-state` volume.
+- **web**: Vite, forwarding `/api` to the api service.
+
+Edits to `server/src` and `web/src` reload without a rebuild. A change to
+`package.json` needs `docker compose up --build`. To test the client screen on
+another device, open `http://<this computer's address>:5173/screen/<code>`.
+Browsers allow the microphone and camera only on `localhost` or HTTPS. Over plain
+`http://` the other device still hears the therapist, but the client's microphone and
+camera need the deployed (HTTPS) site.
+`docker compose down -v` deletes the data.
+
 ## The video
 
 `web/public/videos/` is not in git (176 MB). To make it on another machine, from
@@ -151,6 +182,22 @@ ffmpeg -i web/video-source/mountains.mp4 -c copy -f hls -hls_time 6 -hls_playlis
 Safari plays HLS natively; other browsers use hls.js, which is loaded only when
 needed. To add another video, cut it the same way into its own folder and add
 it to `LOCAL_VIDEOS` in `web/src/lib/backdrop.ts`.
+
+Four more videos (`stream`, `ocean`, `forest`, `night-sky`) are the first 10
+minutes of YouTube nature videos (4hXYRXaJdtk, oiOXMy2BV68, eNUpTV9BGac,
+GwDLhTRkdPg), cut down to 1080p H.264 at 8 Mbit/s with the same sound levelling:
+
+```bash
+ffmpeg -hwaccel vaapi -hwaccel_output_format vaapi -i SOURCE.mp4 -t 600 \
+  -vf "scale_vaapi=w=1920:h=1080:format=nv12" -c:v h264_vaapi -profile:v high \
+  -b:v 8M -maxrate 12M -bufsize 16M -g 60 -c:a aac -b:a 128k -ar 48000 \
+  -af "loudnorm=I=-23:TP=-2:LRA=11" -movflags +faststart web/video-source/forest.mp4
+```
+
+then cut into HLS pieces as above. Each belongs to a nature sound (`scene` in
+`LOCAL_VIDEOS`): while a video is showing, picking that sound switches to its
+video, and picking the video picks its sound. They belong to their YouTube
+creators: replace them with licensed footage before wider use.
 
 ## Layout
 

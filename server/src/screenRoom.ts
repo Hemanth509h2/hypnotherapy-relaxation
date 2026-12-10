@@ -6,8 +6,10 @@ import type { Env } from './types'
    "viewer" and receive the console's screen state. A viewer can send back only
    two things, each checked, rate-limited and passed to the console: a client
    signal ("yes" or "pause"), and the setup messages for the client's camera
-   (WebRTC offer / goodbye). The camera video itself goes directly between the
-   two devices, never through here. Nothing is stored except the room's console key. The
+   (WebRTC offer / goodbye), and the same setup messages for the therapist's voice
+   (kind "voice": the client's device asks to receive it, and says whether its own
+   microphone is on). The camera video and the voices go directly between the two
+   devices, never through here. Nothing is stored except the room's console key. The
    hibernation API means idle rooms cost nothing. */
 
 const MAX_MSG = 16_000
@@ -49,14 +51,14 @@ export class ScreenRoom extends DurableObject<Env> {
     }
     // From a client screen, only small, known messages are passed on.
     if (msg.length > MAX_RTC) return
-    let m: { kind?: unknown; sig?: unknown; id?: unknown; sdp?: { type?: unknown; sdp?: unknown }; bye?: unknown }
+    let m: { kind?: unknown; sig?: unknown; id?: unknown; sdp?: { type?: unknown; sdp?: unknown }; bye?: unknown; mic?: unknown }
     try {
       m = JSON.parse(msg)
     } catch {
       return
     }
     const now = Date.now()
-    const att = (ws.deserializeAttachment() as { lastSignal?: number; rtc?: number[] } | null) ?? {}
+    const att = (ws.deserializeAttachment() as { lastSignal?: number; rtc?: number[]; voice?: number[] } | null) ?? {}
     if (m.kind === 'signal') {
       if (msg.length > 200 || typeof m.sig !== 'string' || !SIGNALS.has(m.sig)) return
       if (now - (att.lastSignal ?? 0) < SIGNAL_GAP_MS) return
@@ -64,18 +66,24 @@ export class ScreenRoom extends DurableObject<Env> {
       this.broadcast('console', JSON.stringify({ kind: 'signal', sig: m.sig, at: now }))
       return
     }
-    if (m.kind === 'rtc') {
+    // Camera ("rtc") and voice ("voice") setup: the same checks, each with its own rate limit.
+    if (m.kind === 'rtc' || m.kind === 'voice') {
+      const kind = m.kind
       if (typeof m.id !== 'string' || !/^[a-z0-9]{8,40}$/.test(m.id)) return
-      const recent = (att.rtc ?? []).filter((t) => now - t < 60_000)
+      const recent = (att[kind] ?? []).filter((t) => now - t < 60_000)
       if (recent.length >= RTC_PER_MIN) return
-      ws.serializeAttachment({ ...att, rtc: [...recent, now] })
+      ws.serializeAttachment({ ...att, [kind]: [...recent, now] })
       if (m.bye === true) {
-        this.broadcast('console', JSON.stringify({ kind: 'rtc', id: m.id, bye: true }))
+        this.broadcast('console', JSON.stringify({ kind, id: m.id, bye: true }))
+        return
+      }
+      if (kind === 'voice' && typeof m.mic === 'boolean') {
+        this.broadcast('console', JSON.stringify({ kind, id: m.id, mic: m.mic }))
         return
       }
       const sdp = m.sdp
       if (!sdp || sdp.type !== 'offer' || typeof sdp.sdp !== 'string') return
-      this.broadcast('console', JSON.stringify({ kind: 'rtc', id: m.id, sdp: { type: 'offer', sdp: sdp.sdp } }))
+      this.broadcast('console', JSON.stringify({ kind, id: m.id, sdp: { type: 'offer', sdp: sdp.sdp } }))
     }
   }
 

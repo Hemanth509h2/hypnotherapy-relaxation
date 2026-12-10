@@ -6,10 +6,11 @@ import { FileText, LifeBuoy, MonitorUp, Pause, Play, SkipBack, SkipForward, Stic
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { Ambient, sceneLevels } from '../audio/ambient'
-import { liveContext, playBuffer } from '../audio/live'
+import { liveContext, playBuffer, recordedVoiceTrack } from '../audio/live'
 import { AfterSession } from '../components/AfterSession'
 import { ClientCameraPanel, useConsoleCamera } from '../components/ClientCamera'
 import { HoldToDip } from '../components/HoldToDip'
+import { useConsoleVoice, VoicePanel } from '../components/VoiceLink'
 import { StageMap } from '../components/StageMap'
 import { StressRating } from '../components/StressRating'
 import { ClientScreenLink } from '../components/ClientScreenLink'
@@ -178,6 +179,18 @@ function LivePlayer({
     log.current.log('camera', { on })
     push()
   }
+  // The recorded blocks and the therapist's live mic, to the client's own device.
+  const voice = useConsoleVoice((m) => sender.current?.voice(m), true)
+  const screenVoice = voice.screenVoice
+  const setMic = (on: boolean) => {
+    voice.setMic(on)
+    log.current.log('mic', { on })
+  }
+  const setHear = (on: boolean) => {
+    voice.setHear(on)
+    log.current.log('hear client', { on })
+    push()
+  }
 
   const vars = { name: client ? firstName(client) : undefined, safePlace: client?.safe_place }
   const cur: BlockDef | undefined = BLOCKS[blocks[idx]?.key]
@@ -200,11 +213,12 @@ function LivePlayer({
       sound: ambient.current ? { levels: ambient.current.getLevels(), duck: l.pausedAt ? 0 : l.grounding ? 1 : l.dip ? 0.15 : l.voice ? 0.45 : 1 } : null,
       pausedAt: l.pausedAt,
       camera: l.camera,
+      voice: screenVoice(),
       grounding: l.grounding,
       running: !l.pausedAt,
       ended: false,
     }
-  }, [backdrop, journey.plan.scene, lang])
+  }, [backdrop, journey.plan.scene, lang, screenVoice])
   const push = useCallback(() => sender.current?.send(screenState()), [screenState])
 
   const finish = useCallback(
@@ -290,6 +304,7 @@ function LivePlayer({
   useEffect(() => {
     const ctx = liveContext()
     ctxRef.current = ctx
+    recordedVoiceTrack() // ready before the first block, so the client hears every block
     let cancelled = false
     ;(async () => {
       const toLoad = blocks.filter((b) => recs.get(recKey(b.key, lang)))
@@ -307,7 +322,13 @@ function LivePlayer({
       }
       if (cancelled) return
       ambient.current = new Ambient(ctx, ctx.destination, videoSound ? sceneLevels('none') : sceneLevels(journey.plan.scene))
-      sender.current = screenSender(screenState, setScreenOpen, undefined, (m) => void camera.cam.handle(m))
+      sender.current = screenSender(
+        screenState,
+        setScreenOpen,
+        undefined,
+        (m) => void camera.cam.handle(m),
+        (m) => void voice.voice.handle(m),
+      )
       if (!log.current.id) {
         try {
           await log.current.start({ module: 'journey', clientId: journey.client_id, journeyId: journey.id, stressBefore })
@@ -546,6 +567,7 @@ function LivePlayer({
             <Button variant="ghost" className="w-full" onClick={() => finish('ended early')}>
               End session now
             </Button>
+            <VoicePanel voice={voice} onMic={setMic} onHear={setHear} />
             <ClientCameraPanel camera={camera} onAsk={askCamera} />
           </div>
         </div>

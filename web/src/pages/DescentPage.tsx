@@ -21,6 +21,7 @@ import { ClientCameraPanel, useConsoleCamera } from '../components/ClientCamera'
 import { ClientPicker } from '../components/ClientPicker'
 import { ClientScreenLink } from '../components/ClientScreenLink'
 import { HoldToDip } from '../components/HoldToDip'
+import { useConsoleVoice, VoicePanel } from '../components/VoiceLink'
 import { Mixer } from '../components/Mixer'
 import { SceneView } from '../components/SceneView'
 import { StageMap } from '../components/StageMap'
@@ -432,6 +433,9 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
   const tick = () => setTick((n) => n + 1)
   // The client's camera, to this console only (one way).
   const camera = useConsoleCamera((m) => sender.current?.rtc(m))
+  // The therapist's live mic, to the client's own device (one way).
+  const voice = useConsoleVoice((m) => sender.current?.voice(m), false)
+  const screenVoice = voice.screenVoice
 
   /** The depth the client sees and hears: lower while fractionation brightens the scene. */
   const shownDepth = (s: Runtime) => (s.grounding ? 0 : s.lift ? s.lift.from * LIFT_TO : s.depth)
@@ -460,11 +464,12 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
       fixation: s.fixation,
       pausedAt: s.pausedAt,
       camera: s.camera,
+      voice: screenVoice(),
       grounding: s.grounding,
       running: !s.paused,
       ended: false,
     }
-  }, [lang])
+  }, [lang, screenVoice])
 
   const push = useCallback(() => sender.current?.send(screenState()), [screenState])
 
@@ -578,6 +583,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
       setScreenOpen,
       (sig, at) => onSignal.current(sig, at),
       (m) => void camera.cam.handle(m),
+      (m) => void voice.voice.handle(m),
     )
     push()
     // Sound and the screen link are rebuilt on every mount (cleanup tears them down),
@@ -794,6 +800,15 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
     rt.current.camera = { want: on, room: camera.room }
     camera.ask(on)
     log.current.log('camera', { on })
+    push()
+  }
+  const setMic = (on: boolean) => {
+    voice.setMic(on)
+    log.current.log('mic', { on })
+  }
+  const setHear = (on: boolean) => {
+    voice.setHear(on)
+    log.current.log('hear client', { on })
     push()
   }
 
@@ -1032,6 +1047,8 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
               </div>
             </div>
           </div>
+
+          <VoicePanel voice={voice} onMic={setMic} onHear={setHear} />
 
           <ClientCameraPanel camera={camera} onAsk={askCamera} />
 
