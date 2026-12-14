@@ -39,6 +39,9 @@ export interface PlanBlock {
   /** A step the therapist wrote (or a library step they reworded) for this
       journey. Its key is "custom.<id>", so its recording is its own. */
   custom?: CustomStep
+  /** A clip this protocol shows for the step (e.g. safe-place nature footage),
+      for library steps shared with protocols that show none. */
+  video?: string
 }
 
 export interface CustomStep {

@@ -15,6 +15,10 @@ import type { BreathPlan } from './breath'
 import { syncClock, toLocalTime, toServerTime } from './clock'
 import type { BreathPattern, Lang, Stage } from './stages'
 
+/** One spoken line in one language. `alt` lists the same line in other languages,
+    for a device with no voice for the first: it says the first it can. */
+export interface SpokenLine { text: string; lang: string }
+
 export interface ScreenState {
   scene: string
   backdrop: Backdrop
@@ -54,7 +58,16 @@ export interface ScreenState {
   /** A line for the client's device to speak aloud (TTS). `id` changes per line so the
       same text is not spoken twice. `interrupt` cuts off the line before it (a new
       step) instead of queueing behind it. Going back to null stops what is being read. */
-  speak?: { id: string; text: string; lang: string; interrupt?: boolean } | null
+  speak?: {
+    id: string
+    text: string
+    lang: string
+    interrupt?: boolean
+    alt?: SpokenLine[]
+    /** The console's AI voice says this line and sends the sound over the voice link:
+        a device connected to that link plays it and does not speak the line itself. */
+    viaVoice?: boolean
+  } | null
   /** The next steps' clips, for the screen to fetch ahead so each starts at once. */
   preload?: string[]
   /** The console listens for client signals (tap = yes, hold = pause). */

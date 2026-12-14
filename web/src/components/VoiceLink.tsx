@@ -4,7 +4,10 @@ import { recordedVoiceTrack } from '../audio/live'
 import { randomId } from '../lib/camera'
 import type { VoiceMsg } from '../lib/screenChannel'
 import { ConsoleVoice, type MicStatus, type VoiceLinks } from '../lib/voice'
-import { VOICE_LANGUAGES, type VoiceLanguage } from '../lib/voice/staadVoice'
+import { canSpeak, VOICE_LANGUAGES, type VoiceLanguage } from '../lib/voice/staadVoice'
+import { useZonos3 } from '../lib/voice/zonos3'
+import { AiVoiceSwitch } from './AiVoiceSwitch'
+import { VoiceLanguageSelect } from './VoiceLanguageSelect'
 import { Button } from './ui'
 
 /** Console side of the voice link: the therapist's live mic (and, in journeys, the
@@ -203,6 +206,7 @@ export function VoicePanel({ voice, onMic, onHear, onSpeak, speakLang = 'en-IN' 
 function SpeakToClient({ onSpeak, defaultLang }: { onSpeak: (text: string, lang: VoiceLanguage) => void; defaultLang: VoiceLanguage }) {
   const [text, setText] = useState('')
   const [lang, setLang] = useState<VoiceLanguage>(defaultLang)
+  useZonos3() // re-render when the AI voices come on
   const send = () => {
     const t = text.trim()
     if (!t) return
@@ -213,19 +217,20 @@ function SpeakToClient({ onSpeak, defaultLang }: { onSpeak: (text: string, lang:
     <div className="mt-3 border-t border-line pt-3">
       <div className="flex items-center justify-between gap-2">
         <span className="rs-label mb-0 min-w-0">Type to speak to the client</span>
-        <select
-          className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold"
+        <VoiceLanguageSelect
+          className="w-40 shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold"
           value={lang}
-          onChange={(e) => setLang(e.target.value as VoiceLanguage)}
-          aria-label="Language"
-        >
-          {SPEAK_LANGUAGES.map((l) => (
-            <option key={l.code} value={l.code}>
-              {l.label}
-            </option>
-          ))}
-        </select>
+          onChange={setLang}
+          options={SPEAK_LANGUAGES}
+          showNote={false}
+        />
       </div>
+      {/* A language with no voice here: offer the AI voices right where it is chosen. */}
+      {!canSpeak(lang) && (
+        <div className="mt-2">
+          <AiVoiceSwitch compact />
+        </div>
+      )}
       <div className="mt-2 flex flex-col gap-2">
         <textarea
           className="rs-field min-h-[72px] w-full resize-none"

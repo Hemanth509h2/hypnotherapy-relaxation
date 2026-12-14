@@ -12,7 +12,14 @@ export class SessionLog {
   private savedCount = 0
   private saving = false
 
+  /** A try run (`trial`) keeps its log in memory only: nothing reaches the server. */
+  constructor(readonly trial = false) {}
+
   async start(body: { module: 'descent' | 'journey'; clientId: string | null; journeyId?: string | null; stressBefore: number | null }) {
+    if (this.trial) {
+      this.t0 = Date.now()
+      return
+    }
     const r = await api<{ session: { id: string } }>('/sessions', { body })
     this.id = r.session.id
     this.t0 = Date.now()

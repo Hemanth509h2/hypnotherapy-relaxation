@@ -71,6 +71,8 @@ interface SpeakOptions {
    * browser has no speech support, so callers still need their own fallback.
    */
   onEnd?: () => void
+  /** On this device only: an AI-voice line is not sent to the client's device. */
+  localOnly?: boolean
 }
 
 /** Shared praise bank so every module uses the same encouraging language. */
@@ -205,6 +207,11 @@ function matches(voice: SpeechSynthesisVoice, { langPrefixes, nameHints, onlyLan
 /* macOS ships joke/effect voices tagged en-US ("Albert", "Bad News", "Zarvox"…)
    that come early in the list. A plain "first English voice" pick can land on
    one, and they cannot pronounce anything clearly. */
+/* The voice of the app is a woman's: among equally good voices, these are chosen
+   over the male ones (Windows "Heera" over "Ravi" for Indian English, Edge's
+   "Neerja", macOS "Veena"; for Hindi, "Kalpana", "Swara", "Lekha"). */
+const PREFERRED_VOICES = /\b(heera|neerja|veena|kalpana|swara|lekha)\b/
+
 const NOVELTY_VOICES = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|fred|good news|hysterical|jester|junior|kathy|organ|princess|ralph|superstar|trinoids|whisper|wobble|zarvox)\b/
 
 /** Rough clarity ranking; higher is better. Only compares voices of one step. */
@@ -214,6 +221,7 @@ function voiceQuality(voice: SpeechSynthesisVoice): number {
   const lang = voiceLang(voice)
   let score = 0
   if (NOVELTY_VOICES.test(name)) score -= 100
+  if (PREFERRED_VOICES.test(name)) score += 6
   // eSpeak / speech-dispatcher voices (Linux) are formant synthesis: robotic and
   // the most error-prone on vowels.
   if (name.includes('espeak') || uri.includes('espeak') || name.includes('mbrola') || name.includes('+')) score -= 30
@@ -670,9 +678,12 @@ export function staadSpeak(options: SpeakOptions): void {
     if (options.onEnd) setTimeout(options.onEnd, 0)
     return
   }
-  const neural = isZonos3Active()
-  if (!neural && !supported()) return
   const language = languageForScript(options.text, options.language)
+  // The AI voice speaks the Indian languages in a native voice. English always uses
+  // the browser's Indian English voice: the AI's English voices are British,
+  // American or Irish, a foreign accent.
+  const neural = isZonos3Active() && language !== 'en-IN'
+  if (!neural && !supported()) return
   const text = normaliseForSpeech(options.text, language)
   if (!text) {
     // Nothing sayable (an emoji-only line): still tell a chaining caller it ended.
@@ -685,6 +696,7 @@ export function staadSpeak(options: SpeakOptions): void {
     speakZonos3({
       text,
       language,
+      localOnly: options.localOnly,
       onEnd: options.onEnd,
       // Generation failed before any audio: say it with the browser voice.
       fallback: () => (supported() ? dispatch(prepared) : options.onEnd?.()),
@@ -717,6 +729,33 @@ export function staadCancel(): void {
     cancelledAt = Date.now()
   }
   stopKeepAlive()
+}
+
+/**
+ * Whether this device can say `language` in a voice made for it. English counts
+ * any English voice; every other language needs its own voice (a Hindi voice
+ * reading Tamil, or an English voice reading Telugu script, is not "speaking" it).
+ * Before the browser has listed its voices this answers true for English only.
+ */
+export function canSpeak(language: VoiceLanguage): boolean {
+  // The AI voice, once turned on and loaded, speaks every Indian language.
+  if (language !== 'en-IN' && isZonos3Active()) return true
+  if (!supported()) return false
+  const voices = window.speechSynthesis.getVoices()
+  if (language === 'en-IN') return !voices.length || voices.some((v) => voiceLang(v).startsWith('en'))
+  const own = MATCH_CHAIN[language][0]
+  return voices.some((v) => matches(v, own))
+}
+
+/** True when a line in `language` is made by the AI voice on this device (and so,
+    in a session, sent to the client's device as sound over the voice link). */
+export function usesAiVoice(language: VoiceLanguage): boolean {
+  return language !== 'en-IN' && isZonos3Active()
+}
+
+/** One line in several languages, best first: the first one this device can say. */
+export function pickSpeakable<T extends { lang: string }>(lines: T[]): T {
+  return lines.find((l) => canSpeak(l.lang as VoiceLanguage)) ?? lines[lines.length - 1]
 }
 
 /**

@@ -41,6 +41,8 @@ export interface ProtocolDef {
   summary: string
   basis: string
   blocks: string[]
+  /** Silent clips for this protocol's steps, by block key (web/public/videos/...). */
+  clips?: Record<string, string>
 }
 
 export const GROUP_NAME: Record<BlockGroup, string> = {
@@ -52,22 +54,22 @@ export const GROUP_NAME: Record<BlockGroup, string> = {
 
 /* Progressive muscle relaxation, kept minimal: 8 short steps in everyday words.
    Each tense step is the same simple pattern: squeeze, hold for 5 seconds, let go.
-   Each step reuses the closest silent clip from web/public/videos/pmr/ (step-NN.mp4),
-   shown on a loop while the step is on. */
-const PMR_STEPS: [title: string, stage: Stage, clip: number, en: string, hi: string][] = [
-  ['Get comfortable', 'alert', 1, 'Lie down comfortably. Close your eyes and breathe slowly.', 'आराम से लेट जाइए। आँखें बंद कीजिए और धीरे-धीरे साँस लीजिए।'],
-  ['Feet and legs', 'relaxed', 4, 'Curl your toes and tighten your legs. Hold for 5 seconds… and let go.', 'पैर की उंगलियाँ मोड़िए और पैरों को कसिए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
-  ['Tummy', 'relaxed', 11, 'Pull your tummy in. Hold for 5 seconds… and let go.', 'पेट को अंदर खींचिए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
-  ['Hands and arms', 'relaxed', 12, 'Make tight fists with both hands. Hold for 5 seconds… and let go.', 'दोनों हाथों की मुट्ठी कसकर बंद कीजिए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
-  ['Shoulders', 'relaxed', 18, 'Lift your shoulders up to your ears. Hold for 5 seconds… and let go.', 'कंधों को कानों की ओर ऊपर उठाइए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
-  ['Face', 'deep', 21, 'Squeeze your eyes shut and scrunch up your face. Hold for 5 seconds… and let go.', 'आँखें कसकर भींचिए और चेहरा सिकोड़िए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
-  ['Let go all over', 'deep', 24, 'Take a deep breath in… and slowly breathe out. Let your whole body go heavy and soft.', 'एक गहरी साँस लीजिए… और धीरे-धीरे छोड़िए। पूरे शरीर को भारी और ढीला हो जाने दीजिए।'],
-  ['Rest', 'deep', 25, 'Breathe normally and stay still. Enjoy this calm feeling.', 'सामान्य रूप से साँस लेते रहिए और स्थिर रहिए। इस शांति का आनंद लीजिए।'],
+   Each step shows its own calm nature clip on a loop, silent
+   (web/public/videos/pmr-nature/step-NN.mp4; public domain or CC0, see CREDITS.txt there). */
+const PMR_STEPS: [title: string, stage: Stage, en: string, hi: string][] = [
+  ['Get comfortable', 'alert', 'Lie down comfortably. Close your eyes and breathe slowly.', 'आराम से लेट जाइए। आँखें बंद कीजिए और धीरे-धीरे साँस लीजिए।'],
+  ['Feet and legs', 'relaxed', 'Curl your toes and tighten your legs. Hold for 5 seconds… and let go.', 'पैर की उंगलियाँ मोड़िए और पैरों को कसिए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
+  ['Tummy', 'relaxed', 'Pull your tummy in. Hold for 5 seconds… and let go.', 'पेट को अंदर खींचिए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
+  ['Hands and arms', 'relaxed', 'Make tight fists with both hands. Hold for 5 seconds… and let go.', 'दोनों हाथों की मुट्ठी कसकर बंद कीजिए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
+  ['Shoulders', 'relaxed', 'Lift your shoulders up to your ears. Hold for 5 seconds… and let go.', 'कंधों को कानों की ओर ऊपर उठाइए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
+  ['Face', 'deep', 'Squeeze your eyes shut and scrunch up your face. Hold for 5 seconds… and let go.', 'आँखें कसकर भींचिए और चेहरा सिकोड़िए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
+  ['Let go all over', 'deep', 'Take a deep breath in… and slowly breathe out. Let your whole body go heavy and soft.', 'एक गहरी साँस लीजिए… और धीरे-धीरे छोड़िए। पूरे शरीर को भारी और ढीला हो जाने दीजिए।'],
+  ['Rest', 'deep', 'Breathe normally and stay still. Enjoy this calm feeling.', 'सामान्य रूप से साँस लेते रहिए और स्थिर रहिए। इस शांति का आनंद लीजिए।'],
 ]
 
 export const PMR_STEP_KEYS = PMR_STEPS.map((_, i) => `pmr.easy${i + 1}`)
 
-const PMR_BLOCKS: BlockDef[] = PMR_STEPS.map(([title, stage, clip, en, hi], i) => ({
+const PMR_BLOCKS: BlockDef[] = PMR_STEPS.map(([title, stage, en, hi], i) => ({
   key: PMR_STEP_KEYS[i],
   title: `PMR ${i + 1} · ${title}`,
   stage,
@@ -76,7 +78,7 @@ const PMR_BLOCKS: BlockDef[] = PMR_STEPS.map(([title, stage, clip, en, hi], i) =
   pauseAfterS: 5,
   cue: { en: [en], hi: [hi] },
   script: { en, hi },
-  video: `/videos/pmr/step-${String(clip).padStart(2, '0')}.mp4`,
+  video: `/videos/pmr-nature/step-${String(i + 1).padStart(2, '0')}.mp4`,
   spoken: {
     'en-IN': en,
     'hi-IN': hi,
@@ -465,6 +467,13 @@ export const PROTOCOLS: ProtocolDef[] = [
       'ag.close',
       'personal.closing',
     ],
+    /* Calm nature footage, one clip per step, all CC0 from Wikimedia Commons
+       (sources in web/public/videos/autogenic/CREDITS.txt). */
+    clips: Object.fromEntries(
+      ['personal.welcome', 'common.settle', 'common.breath', 'ag.intro', 'ag.heavy', 'ag.warm', 'ag.heart', 'ag.breath', 'ag.solar', 'ag.forehead', 'common.anchor', 'ag.close', 'personal.closing'].map(
+        (k, i) => [k, `/videos/autogenic/step-${String(i + 1).padStart(2, '0')}.mp4`],
+      ),
+    ),
   },
   {
     key: 'safeplace',
@@ -486,6 +495,13 @@ export const PROTOCOLS: ProtocolDef[] = [
       'common.return',
       'personal.closing',
     ],
+    /* Calm nature footage, one clip per step, all public domain or CC0 from
+       Wikimedia Commons (sources in web/public/videos/safeplace/CREDITS.txt). */
+    clips: Object.fromEntries(
+      ['personal.welcome', 'common.settle', 'common.breath', 'common.deepen', 'sp.intro', 'personal.safeplace', 'sp.senses', 'sp.rest', 'common.anchor', 'sp.leave', 'common.return', 'personal.closing'].map(
+        (k, i) => [k, `/videos/safeplace/step-${String(i + 1).padStart(2, '0')}.mp4`],
+      ),
+    ),
   },
 ]
 

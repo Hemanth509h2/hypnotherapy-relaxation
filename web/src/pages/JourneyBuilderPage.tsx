@@ -161,7 +161,7 @@ export function JourneyBuilderPage() {
             <Button variant="secondary" onClick={() => save('home')} disabled={!clientId} title={clientId ? '' : 'Choose a client first'}>
               <Headphones className="h-4 w-4" /> Home audio
             </Button>
-            <Button onClick={() => save('run')}>
+            <Button onClick={() => save('run')} disabled={!clientId} title={clientId ? '' : 'Choose a client first'}>
               <Play className="h-4 w-4" /> Run in session
             </Button>
           </>

@@ -1,4 +1,5 @@
-import { Headphones, Mic, Play, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, Headphones, Mic, Play, Plus, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button, Empty, PageHeader, Pill, SectionHead, Spinner } from '../components/ui'
 import { BLOCKS, PROTOCOLS } from '../data/protocols'
@@ -8,9 +9,15 @@ import { LANG_NAME, STAGE_INFO } from '../lib/stages'
 import type { Journey } from '../lib/types'
 import { useAsync } from '../lib/useAsync'
 
+/** Saved journeys shown before "Show all" is pressed. */
+const SAVED_PREVIEW = 4
+
 export function JourneysPage() {
   const nav = useNavigate()
   const journeys = useAsync(() => api<{ journeys: Journey[] }>('/journeys'), [])
+  const [showAll, setShowAll] = useState(false)
+  const saved = journeys.data?.journeys ?? []
+  const shown = showAll ? saved : saved.slice(0, SAVED_PREVIEW)
   return (
     <>
       <PageHeader
@@ -58,14 +65,25 @@ export function JourneysPage() {
         ))}
       </div>
 
-      <SectionHead title="Saved journeys" sub="Run them in session, or turn them into home practice audio." />
+      <SectionHead
+        title="Saved journeys"
+        sub="Run them in session, or turn them into home practice audio."
+        actions={
+          saved.length > SAVED_PREVIEW && (
+            <Button variant="secondary" size="sm" onClick={() => setShowAll(!showAll)} aria-expanded={showAll}>
+              {showAll ? 'Show fewer' : `Show all ${saved.length}`}
+              <ChevronDown className={`h-4 w-4 transition-transform ${showAll ? 'rotate-180' : ''}`} />
+            </Button>
+          )
+        }
+      />
       {journeys.loading && !journeys.data ? (
         <Spinner />
       ) : !journeys.data?.journeys.length ? (
         <Empty>Journeys you build appear here, ready to run in session or to send as home practice.</Empty>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {journeys.data.journeys.map((j) => (
+          {shown.map((j) => (
             <div key={j.id} className="rs-card flex flex-col p-5">
               <div className="flex items-start gap-3">
                 <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-lime text-[#0b0b0b]">
