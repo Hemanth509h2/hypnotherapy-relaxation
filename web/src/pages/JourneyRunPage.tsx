@@ -4,7 +4,9 @@
    and you press "Done" to carry on. */
 import { FileText, Film, LifeBuoy, Mic, MonitorUp, Pause, Play, SkipBack, SkipForward, Square, StickyNote, Volume2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams } from 'react-router'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import type { JourneyStart } from './SimpleJourneyPage'
+import { PROTOCOL_BY_KEY } from '../data/protocols'
 import { Ambient, sceneLevels } from '../audio/ambient'
 import { liveContext, playBuffer, recordedVoiceTrack } from '../audio/live'
 import { AfterSession } from '../components/AfterSession'
@@ -35,10 +37,18 @@ export function JourneyRunPage() {
   const [journey, setJourney] = useState<Journey | null>(null)
   const [client, setClient] = useState<Client | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [phase, setPhase] = useState<'setup' | 'live' | 'after'>('setup')
-  const [stressBefore, setStressBefore] = useState<number | null>(null)
-  const [readAloud, setReadAloud] = useState(true)
-  const [stepLang, setStepLang] = useState<VoiceLanguage>('en-IN')
+  // Started from the one-page PMR screen: its choices come along and setup is skipped.
+  const location = useLocation()
+  const nav = useNavigate()
+  const [go] = useState(() => (location.state as { start?: JourneyStart } | null)?.start ?? null)
+  const [phase, setPhase] = useState<'setup' | 'live' | 'after'>(go ? 'live' : 'setup')
+  const [stressBefore, setStressBefore] = useState<number | null>(go?.stressBefore ?? null)
+  const [readAloud, setReadAloud] = useState(go?.readAloud ?? true)
+  const [stepLang, setStepLang] = useState<VoiceLanguage>(go?.stepLang ?? 'en-IN')
+  // Forget the start request, so reloading the page does not start the session again.
+  useEffect(() => {
+    if (go) nav(location.pathname, { replace: true, state: null })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [result, setResult] = useState<{ log: SessionLog; summary: Record<string, unknown> } | null>(null)
   useKeepSessionAlive(phase !== 'setup', phase === 'live', 'A Guided Journey session')
   const recs = useRecordings(journey?.client_id ?? null)
@@ -91,6 +101,9 @@ export function JourneyRunPage() {
       />
     )
   }
+
+  // Library protocols get ready on their own one-page screen.
+  if (PROTOCOL_BY_KEY[journey.protocol_key]) return <Navigate to={`/journeys/${journey.id}/edit`} replace />
 
   const recorded = journey.plan.blocks.filter((b) => recs.map.get(recKey(b.key, lang))).length
   const withVideo = journey.plan.blocks.filter((b) => blockDef(b)?.video).length

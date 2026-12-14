@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "STAAD Relaxation API (Cloudflare Worker)",
   "scripts": {
+    "dev1": "vite",
     "dev": "wrangler dev --port 4300",
     "deploy": "wrangler deploy",
     "db:migrate": "node --env-file=.dev.vars scripts/migrate.mjs",

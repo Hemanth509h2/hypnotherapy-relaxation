@@ -82,7 +82,7 @@ export function JourneysPage() {
                 <Pill>{PROTOCOLS.find((p) => p.key === j.protocol_key)?.title ?? 'Custom'}</Pill>
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-                <Button size="sm" onClick={() => nav(`/journeys/${j.id}/run`)}>
+                <Button size="sm" onClick={() => nav(PROTOCOLS.some((p) => p.key === j.protocol_key) ? `/journeys/${j.id}/edit` : `/journeys/${j.id}/run`)}>
                   <Play className="h-3.5 w-3.5" /> Run
                 </Button>
                 <Button size="sm" variant="secondary" onClick={() => nav(`/journeys/${j.id}/home`)} disabled={!j.client_id} title={j.client_id ? '' : 'Choose a client first'}>
