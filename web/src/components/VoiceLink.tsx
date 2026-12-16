@@ -5,7 +5,10 @@ import { recordedVoiceTrack } from '../audio/live'
 import { randomId } from '../lib/camera'
 import type { VoiceMsg } from '../lib/screenChannel'
 import { ConsoleVoice, type MicStatus, type VoiceLinks } from '../lib/voice'
-import { VOICE_LANGUAGES, type VoiceLanguage } from '../lib/voice/staadVoice'
+import { canSpeak, VOICE_LANGUAGES, type VoiceLanguage } from '../lib/voice/staadVoice'
+import { useZonos3 } from '../lib/voice/zonos3'
+import { AiVoiceSwitch } from './AiVoiceSwitch'
+import { VoiceLanguageSelect } from './VoiceLanguageSelect'
 import { Button } from './ui'
 
 /** Console side of the voice link: the therapist's live mic (and, in journeys, the
@@ -250,6 +253,7 @@ export function CallPanel({
 function SpeakToClient({ onSpeak, defaultLang }: { onSpeak: (text: string, lang: VoiceLanguage) => void; defaultLang: VoiceLanguage }) {
   const [text, setText] = useState('')
   const [lang, setLang] = useState<VoiceLanguage>(defaultLang)
+  useZonos3() // re-render when the AI voices come on
   const send = () => {
     const t = text.trim()
     if (!t) return
@@ -261,6 +265,12 @@ function SpeakToClient({ onSpeak, defaultLang }: { onSpeak: (text: string, lang:
       <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
         <ChevronDown className="h-4 w-4 text-muted transition-transform group-open:rotate-180" /> Type a line to read aloud
       </summary>
+      {/* A language with no voice here: offer the AI voices right where it is chosen. */}
+      {!canSpeak(lang) && (
+        <div className="mt-2">
+          <AiVoiceSwitch compact />
+        </div>
+      )}
       <div className="mt-2 flex flex-col gap-2">
         <textarea
           className="rs-field min-h-[72px] w-full resize-none"
@@ -276,18 +286,13 @@ function SpeakToClient({ onSpeak, defaultLang }: { onSpeak: (text: string, lang:
           }}
         />
         <div className="flex items-center justify-end gap-2">
-          <select
+          <VoiceLanguageSelect
             className="rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-semibold"
             value={lang}
-            onChange={(e) => setLang(e.target.value as VoiceLanguage)}
-            aria-label="Language"
-          >
-            {SPEAK_LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.label}
-              </option>
-            ))}
-          </select>
+            onChange={setLang}
+            options={SPEAK_LANGUAGES}
+            showNote={false}
+          />
           <Button size="sm" variant="secondary" className="whitespace-nowrap" onClick={send} disabled={!text.trim()}>
             <Send className="h-4 w-4" /> Speak
           </Button>

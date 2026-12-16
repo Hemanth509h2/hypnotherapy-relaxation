@@ -4,7 +4,9 @@
    and you press "Done" to carry on. */
 import { Film, LifeBuoy, Mic, MonitorUp, Pause, Play, SkipBack, SkipForward, Square, Volume2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams } from 'react-router'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import type { JourneyStart } from './SimpleJourneyPage'
+import { PROTOCOL_BY_KEY } from '../data/protocols'
 import { Ambient, sceneLevels } from '../audio/ambient'
 import { liveContext, playBuffer, recordedVoiceTrack } from '../audio/live'
 import { AfterSession } from '../components/AfterSession'
@@ -21,11 +23,16 @@ import { backdropLabel, loadBackdrop, type Backdrop } from '../lib/backdrop'
 import { firstName, mmss } from '../lib/format'
 import { blockDef, planSeconds, stageSeconds } from '../lib/journey'
 import { recKey, useRecordings } from '../lib/recordings'
-import { openScreenWindow, screenSender, type ScreenState } from '../lib/screenChannel'
+import { openScreenWindow, screenSender, type ScreenState, type SpokenLine } from '../lib/screenChannel'
+import { VoiceLanguageSelect } from '../components/VoiceLanguageSelect'
+import { SpeechToggle, TrialBadge, TryButton } from '../components/SpeechToggle'
+import { AiVoiceSwitch } from '../components/AiVoiceSwitch'
+import { useZonos3 } from '../lib/voice/zonos3'
+import { TrialEnded } from '../components/TrialEnded'
 import { randomId } from '../lib/camera'
 import { clipSrc, preloadClips } from '../lib/clipCache'
 import { confirmStop, useKeepSessionAlive, useSessionStop } from '../lib/keepAlive'
-import { staadCancel, staadSpeak, VOICE_LANGUAGES, voiceLanguageFor, type VoiceLanguage } from '../lib/voice/staadVoice'
+import { pickSpeakable, staadCancel, staadSpeak, usesAiVoice, VOICE_LANGUAGES, voiceLanguageFor, type VoiceLanguage } from '../lib/voice/staadVoice'
 import { SessionLog } from '../lib/sessionLog'
 import { BREATH_FOR_STAGE, STAGE_INFO, STAGES, type Lang, type Stage } from '../lib/stages'
 import type { Client, Journey, PlanBlock } from '../lib/types'
@@ -35,16 +42,35 @@ export function JourneyRunPage() {
   const [journey, setJourney] = useState<Journey | null>(null)
   const [client, setClient] = useState<Client | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [phase, setPhase] = useState<'setup' | 'live' | 'after'>('setup')
-  const [stressBefore, setStressBefore] = useState<number | null>(null)
-  const [readAloud, setReadAloud] = useState(true)
-  const [stepLang, setStepLang] = useState<VoiceLanguage>('en-IN')
+  // Started from the one-page PMR screen: its choices come along and setup is skipped.
+  const location = useLocation()
+  const nav = useNavigate()
+  const [go] = useState(() => (location.state as { start?: JourneyStart } | null)?.start ?? null)
+  // A try run brings its journey along (it is never saved) and saves nothing.
+  const [trialJourney] = useState(() => (location.state as { trial?: Journey } | null)?.trial ?? null)
+  // A session always has a client; a journey saved without one waits on the setup screen.
+  const [phase, setPhase] = useState<'setup' | 'live' | 'after'>(go ? 'live' : 'setup')
+  const [stressBefore, setStressBefore] = useState<number | null>(go?.stressBefore ?? null)
+  // Speech is off until the therapist turns it on.
+  const [readAloud, setReadAloud] = useState(go?.readAloud ?? false)
+  const [stepLang, setStepLang] = useState<VoiceLanguage>(go?.stepLang ?? 'en-IN')
+  // Forget the start request, so reloading the page does not start the session again.
+  useEffect(() => {
+    if (go) nav(location.pathname, { replace: true, state: null })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [result, setResult] = useState<{ log: SessionLog; summary: Record<string, unknown> } | null>(null)
   useKeepSessionAlive(phase !== 'setup', phase === 'live', 'A Guided Journey session')
   const recs = useRecordings(journey?.client_id ?? null)
   const backdrop = useMemo(loadBackdrop, [])
 
   useEffect(() => {
+    if (trialJourney) {
+      setJourney(trialJourney)
+      if (trialJourney.client_id) api<{ client: Client }>(`/clients/${trialJourney.client_id}`).then((r) => setClient(r.client)).catch(() => {})
+      return
+    }
+    // A try run's page reloaded: its journey was never saved, so go back to the journeys.
+    if (id === 'try') return void nav('/journeys', { replace: true })
     api<{ journey: Journey }>(`/journeys/${id}`)
       .then(async ({ journey: j }) => {
         setJourney(j)
@@ -68,12 +94,15 @@ export function JourneyRunPage() {
         backdrop={backdrop.kind === 'file' ? { ...backdrop, sound: false } : backdrop}
         readAloud={readAloud}
         stepLang={stepLang}
+        trial={!!trialJourney}
         onEnd={(log, summary) => {
           setResult({ log, summary })
           setPhase('after')
         }}
       />
     )
+  if (phase === 'after' && trialJourney)
+    return <TrialEnded title={journey.title} onAgain={() => nav(-1)} backTo="/journeys" backLabel="Guided Journeys" />
   if (phase === 'after' && result) {
     const m = result.summary
     return (
@@ -91,6 +120,9 @@ export function JourneyRunPage() {
       />
     )
   }
+
+  // Library protocols get ready on their own one-page screen.
+  if (PROTOCOL_BY_KEY[journey.protocol_key]) return <Navigate to={`/journeys/${journey.id}/edit`} replace />
 
   const recorded = journey.plan.blocks.filter((b) => recs.map.get(recKey(b.key, lang))).length
   const withVideo = journey.plan.blocks.filter((b) => blockDef(b)?.video).length
@@ -116,19 +148,9 @@ export function JourneyRunPage() {
             <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} />
             Read unrecorded steps aloud in
           </label>
-          <select
-            aria-label="Language the steps are read in"
-            className="rs-field !w-auto"
-            value={stepLang}
-            disabled={!readAloud}
-            onChange={(e) => setStepLang(e.target.value as VoiceLanguage)}
-          >
-            {VOICE_LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.label}{l.label !== l.english ? ` (${l.english})` : ''}
-              </option>
-            ))}
-          </select>
+          <div className="min-w-0">
+            <VoiceLanguageSelect className="rs-field !w-auto" value={stepLang} onChange={setStepLang} showNote={readAloud} />
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="mr-auto text-muted">Client screen: {backdropLabel(backdrop)}{withVideo > 0 ? ` · ${withVideo} steps have their own clip` : ''}</span>
@@ -139,9 +161,14 @@ export function JourneyRunPage() {
             <ClientScreenLink compact />
           </div>
         </div>
-        <Button size="lg" className="w-full" onClick={() => setPhase('live')}>
+        <Button size="lg" className="w-full" onClick={() => setPhase('live')} disabled={!client}>
           <Play className="h-5 w-5" /> Start the journey
         </Button>
+        {!client && (
+          <p className="text-center text-sm font-semibold text-danger">
+            This journey has no client. <a className="underline" href={`/journeys/${journey.id}/edit?advanced=1`}>Choose a client</a> to start it.
+          </p>
+        )}
       </div>
     </div>
   )
@@ -157,8 +184,9 @@ function LivePlayer({
   recs,
   stressBefore,
   backdrop,
-  readAloud,
+  readAloud: initialReadAloud,
   stepLang: initialStepLang,
+  trial,
   onEnd,
 }: {
   journey: Journey
@@ -168,8 +196,13 @@ function LivePlayer({
   backdrop: Backdrop
   readAloud: boolean
   stepLang: VoiceLanguage
+  trial: boolean
   onEnd: (log: SessionLog, summary: Record<string, unknown>) => void
 }) {
+  useZonos3() // re-render when the AI voices come on, so the step box updates
+  // Speech (reading the steps aloud) can be switched on and off during the session.
+  const [speech, setSpeechState] = useState(initialReadAloud)
+  const speechRef = useRef(initialReadAloud)
   const lang = journey.language
   const blocks = useMemo(() => journey.plan.blocks.filter((b) => blockDef(b)), [journey])
   const [idx, setIdx] = useState(0)
@@ -192,13 +225,13 @@ function LivePlayer({
   const ctxRef = useRef<AudioContext | null>(null)
   const ambient = useRef<Ambient | null>(null)
   const buffers = useRef(new Map<string, AudioBuffer>())
-  const log = useRef(new SessionLog())
+  const log = useRef(new SessionLog(trial))
   const sender = useRef<ReturnType<typeof screenSender> | null>(null)
   const gen = useRef(0) // bumps on every jump, so an older run of the sequence stops
   const stopVoice = useRef<() => void>(() => {})
   const liveDone = useRef<() => void>(() => {})
   const skipQuiet = useRef<() => void>(() => {})
-  const live = useRef({ stage: 'alert' as Stage, dip: false, dipStart: 0, breathOn: false, grounding: false, voice: false, epoch: Date.now(), videoEpoch: Date.now(), pausedAt: null as number | null, camera: null as { want: boolean; room: string } | null, speak: null as { id: string; text: string; lang: string; interrupt?: boolean } | null, clip: null as string | null, clipEpoch: Date.now(), preload: firstClips(blocks) })
+  const live = useRef({ stage: 'alert' as Stage, dip: false, dipStart: 0, breathOn: false, grounding: false, voice: false, epoch: Date.now(), videoEpoch: Date.now(), pausedAt: null as number | null, camera: null as { want: boolean; room: string } | null, speak: null as ScreenState['speak'], clip: null as string | null, clipEpoch: Date.now(), preload: firstClips(blocks) })
   // Fetch the opening steps' clips during the quiet lead-in (the client's screen does too).
   useEffect(() => preloadClips(live.current.preload), [])
   const counts = useRef({ played: 0, live: 0, skipped: 0, ground: 0, dip: 0 })
@@ -268,21 +301,55 @@ function LivePlayer({
   }, [backdrop, journey.plan.scene, lang, screenVoice])
   const push = useCallback(() => sender.current?.send(screenState()), [screenState])
 
+  /** Say a step on the client's screen and the console. Each device says the first
+      version (chosen language, then the journey's, then English) it has a voice for. */
+  const sayLines = (lines: SpokenLine[], interrupt = false) => {
+    if (!lines.length) return
+    const [first, ...alt] = lines
+    const here = pickSpeakable(lines)
+    // Made by the AI voice here: its sound also goes to the client's device over the voice link.
+    const viaVoice = usesAiVoice(here.lang as VoiceLanguage)
+    live.current.speak = { id: randomId(), text: first.text, lang: first.lang, interrupt, alt, viaVoice }
+    staadSpeak({ text: here.text, language: here.lang as VoiceLanguage, type: 'instruction' })
+    push()
+  }
+
   /** The therapist typed a line: speak it on the client's screen and the console. */
   const speakToClient = (text: string, vlang: VoiceLanguage, interrupt = false) => {
     const t = text.trim()
-    if (!t) return
-    live.current.speak = { id: randomId(), text: t, lang: vlang, interrupt }
-    staadSpeak({ text: t, language: vlang, type: 'instruction' })
-    push()
+    if (t) sayLines([{ text: t, lang: vlang }], interrupt)
   }
 
   /** Read the current step aloud now, in the chosen language. */
   const readNow = () => {
     if (!cur) return
-    const { text, vlang } = spokenText(cur, stepLangRef.current, lang, vars)
     staadCancel()
-    speakToClient(text, vlang, true)
+    sayLines(spokenLines(cur, stepLangRef.current, lang, vars), true)
+  }
+
+  /** Hear the current step read aloud once, on this computer only (never the client's
+      screen), whether Speech is on or off: to check how it sounds before using it. */
+  const tryStep = () => {
+    if (!cur) return
+    const here = pickSpeakable(spokenLines(cur, stepLangRef.current, lang, vars))
+    staadCancel()
+    staadSpeak({ text: here.text, language: here.lang as VoiceLanguage, type: 'instruction', localOnly: true })
+    log.current.log('try', { key: blocks[idx]?.key })
+  }
+
+  /** Turn speech on or off. On reads the current step (if it is not recorded);
+      off stops whatever is being said, here and on the client's screen. */
+  const setSpeech = (on: boolean) => {
+    setSpeechState(on)
+    speechRef.current = on
+    log.current.log('speech', { on })
+    if (on) {
+      if (status === 'live' && !paused) readNow()
+    } else {
+      staadCancel()
+      live.current.speak = null
+      push()
+    }
   }
 
   const finish = useCallback(
@@ -358,12 +425,9 @@ function LivePlayer({
         } else {
           setStatus('live')
           log.current.log('live', { key: b.key, title: def.title })
-          if (readAloud) {
+          if (speechRef.current) {
             // Read the step once; the clip keeps looping until you move on.
-            const { text, vlang } = spokenText(def, stepLangRef.current, lang, { name: client ? firstName(client) : undefined, safePlace: client?.safe_place })
-            live.current.speak = { id: randomId(), text, lang: vlang, interrupt: true }
-            staadSpeak({ text, language: vlang, type: 'instruction' })
-            push()
+            sayLines(spokenLines(def, stepLangRef.current, lang, { name: client ? firstName(client) : undefined, safePlace: client?.safe_place }), true)
           }
           await new Promise<void>((r) => (liveDone.current = r))
           if (!alive()) return
@@ -384,7 +448,7 @@ function LivePlayer({
       }
       if (alive()) finish('journey complete')
     },
-    [blocks, finish, push, readAloud, lang, client],
+    [blocks, finish, push, lang, client],
   )
 
   // Load and decode every recording up front, so there are no gaps between blocks.
@@ -484,7 +548,7 @@ function LivePlayer({
       void ctx.resume()
       // Reading aloud stopped at the pause: read the step again from its start.
       const b = blocks[idx]
-      if (readAloud && b && !buffers.current.get(b.key) && status === 'live') readNow()
+      if (speechRef.current && b && !buffers.current.get(b.key) && status === 'live') readNow()
       // Shift the shared timelines by the pause, so every screen carries on where it stopped.
       const gap = Date.now() - (l.pausedAt ?? Date.now())
       l.videoEpoch += gap
@@ -553,11 +617,15 @@ function LivePlayer({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
-          <div className="text-sm text-muted">{journey.title}</div>
+          <div className="flex items-center gap-2 text-sm text-muted">
+            {journey.title}
+            {trial && <TrialBadge />}
+          </div>
           <div className="font-display text-[40px] leading-none tabular-nums">{mmss(elapsed)}</div>
         </div>
         <ScreenStatus open={screenOpen} />
         <ClientScreenLink compact />
+        <SpeechToggle on={speech} onChange={setSpeech} />
         <Button size="sm" variant="danger" onClick={() => confirmStop() && finish('stopped')}>
           <Square className="h-3.5 w-3.5" fill="currentColor" /> Stop session
         </Button>
@@ -606,7 +674,7 @@ function LivePlayer({
             </div>
             <h2 className="mb-3 font-display text-[30px] leading-tight">{cur?.title}</h2>
             {cur && (prompter ? (
-              <p className={`max-h-[50vh] overflow-y-auto text-2xl leading-relaxed ${lang === 'hi' ? 'hi' : ''}`}>{readAloud ? spokenText(cur, stepLang, lang, vars).text : fillScript(cur.script[lang], vars)}</p>
+              <p className={`max-h-[50vh] overflow-y-auto text-2xl leading-relaxed ${lang === 'hi' ? 'hi' : ''}`}>{speech ? spokenLines(cur, stepLang, lang, vars)[0].text : fillScript(cur.script[lang], vars)}</p>
             ) : (
               <ul className={`space-y-2 text-2xl ${lang === 'hi' ? 'hi' : ''}`}>
                 {cur.cue[lang].map((c) => (
@@ -614,10 +682,30 @@ function LivePlayer({
                 ))}
               </ul>
             ))}
+            {cur && speech && (() => {
+              // What this computer actually says: the chosen language if it has a voice for it.
+              const lines = spokenLines(cur, stepLang, lang, vars)
+              const here = pickSpeakable(lines)
+              if (here.lang === lines[0].lang) return null
+              const name = (code: string) => VOICE_LANGUAGES.find((l) => l.code === code)?.english ?? code
+              return (
+                <div className="mt-5 rounded-2xl bg-sand p-4 text-sm">
+                  <p className="text-xs font-semibold text-danger">
+                    No {name(lines[0].lang)} voice on this computer yet: read here in {name(here.lang)}. Turn on the AI voices to hear it in {name(lines[0].lang)}.
+                  </p>
+                  <div className="mt-2 rounded-2xl bg-surface">
+                    <AiVoiceSwitch compact />
+                  </div>
+                </div>
+              )
+            })()}
             {status === 'live' && (
-              <Button size="lg" className="mt-6" onClick={() => liveDone.current()}>
-                Done, carry on
-              </Button>
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <Button size="lg" onClick={() => liveDone.current()}>
+                  Done, carry on
+                </Button>
+                <TryButton onClick={tryStep} />
+              </div>
             )}
             {status === 'quiet' && (
               <button className="mt-6 text-sm text-muted underline" onClick={() => skipQuiet.current()}>
@@ -645,21 +733,14 @@ function LivePlayer({
                 />
                 Breath pacer
               </label>
-              {readAloud && (
+              {speech && (
                 <span className="flex items-center gap-1.5">
-                  <select
-                    aria-label="Language the steps are read in"
-                    title="Language the steps are read in"
+                  <VoiceLanguageSelect
                     className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold"
                     value={stepLang}
-                    onChange={(e) => setStepLang(e.target.value as VoiceLanguage)}
-                  >
-                    {VOICE_LANGUAGES.map((l) => (
-                      <option key={l.code} value={l.code}>
-                        {l.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setStepLang}
+                    showNote={false}
+                  />
                   {cur && !recs.get(recKey(blocks[idx].key, lang)) && (
                     <Button size="sm" variant="quiet" onClick={() => readNow()}>
                       <Volume2 className="h-3.5 w-3.5" /> Read again
@@ -729,12 +810,18 @@ function LivePlayer({
   )
 }
 
-/** The step as read aloud in the chosen language. Blocks without that language
-    are read in the journey's own language instead. */
-function spokenText(def: BlockDef, want: VoiceLanguage, lang: Lang, vars: { name?: string; safePlace?: string }) {
-  const own = def.spoken?.[want]
-  if (own) return { text: fillScript(own, vars), vlang: want }
-  return { text: fillScript(def.script[lang], vars), vlang: voiceLanguageFor(lang) }
+/** The step as read aloud: in the chosen language if the step is written in it,
+    then in the journey's own language, then in English, so a device with no voice
+    for one of them can say the next. */
+function spokenLines(def: BlockDef, want: VoiceLanguage, lang: Lang, vars: { name?: string; safePlace?: string }): SpokenLine[] {
+  const out: SpokenLine[] = []
+  const add = (text: string | undefined, l: VoiceLanguage) => {
+    if (text && !out.some((x) => x.lang === l)) out.push({ text: fillScript(text, vars), lang: l })
+  }
+  add(def.spoken?.[want], want)
+  add(def.spoken?.[voiceLanguageFor(lang)] ?? def.script[lang], voiceLanguageFor(lang))
+  add(def.spoken?.['en-IN'] ?? def.script.en, 'en-IN')
+  return out
 }
 
 /** The first two steps' clips, to fetch before the journey starts. */

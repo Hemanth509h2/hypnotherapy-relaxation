@@ -9,7 +9,7 @@ import { breathAt } from '../lib/breath'
 import { ClientCamera, type ClientCamStatus } from '../lib/camera'
 import { isScreenCode, screenReceiver, type ClientSignal, type RtcMsg, type ScreenSource, type ScreenState, type VoiceMsg } from '../lib/screenChannel'
 import { ClientVoice, type ClientVoiceStatus, type MicStatus } from '../lib/voice'
-import { staadCancel, staadSpeak, type VoiceLanguage } from '../lib/voice/staadVoice'
+import { pickSpeakable, staadCancel, staadSpeak, type VoiceLanguage } from '../lib/voice/staadVoice'
 import { STAGE_INFO } from '../lib/stages'
 
 const COMING_BACK = {
@@ -134,7 +134,7 @@ const MIC_TEXT = {
 function useClientVoice(send: (m: VoiceMsg) => void, want: boolean, room: string | undefined, hear: boolean) {
   const sendRef = useRef(send)
   sendRef.current = send
-  const [, setStatus] = useState<ClientVoiceStatus>('off')
+  const [status, setStatus] = useState<ClientVoiceStatus>('off')
   const [mic, setMic] = useState<MicStatus>('off')
   const [speaking, setSpeaking] = useState(false)
   const [video, setVideo] = useState<MediaStream | null>(null)
@@ -161,6 +161,8 @@ function useClientVoice(send: (m: VoiceMsg) => void, want: boolean, room: string
   useEffect(() => () => voice.stop(), [voice])
   return {
     handle: (m: VoiceMsg) => void voice.handle(m),
+    /** Connected to the therapist's console: its voice (recorded, live or AI) comes through. */
+    linked: status === 'on',
     mic,
     /** The therapist's voice is coming through right now. */
     speaking,
@@ -555,7 +557,15 @@ export function ScreenPage() {
     // A new step's words replace the line before instead of waiting behind it.
     if (sp.interrupt) staadCancel()
     setTtsSpeaking(true)
-    staadSpeak({ text: sp.text, language: sp.lang as VoiceLanguage, type: 'instruction', onEnd: () => setTtsSpeaking(false) })
+    // The console's AI voice is saying it and the sound comes over the voice link:
+    // nothing to do here (no model on this device, and no second voice).
+    if (sp.viaVoice && voice.linked) {
+      setTtsSpeaking(false)
+      return
+    }
+    // Say the first version of the line this device has a voice for.
+    const line = pickSpeakable([{ text: sp.text, lang: sp.lang }, ...(sp.alt ?? [])])
+    staadSpeak({ text: line.text, language: line.lang as VoiceLanguage, type: 'instruction', onEnd: () => setTtsSpeaking(false) })
   }, [view?.speak, view?.ended, ready, source])
   // Stop speaking when the session ends or the screen closes.
   useEffect(() => {

@@ -1,5 +1,7 @@
 /* One AudioContext for live sessions, created on a click (browsers require a
    user gesture before sound can start). */
+import { staadCancel, staadSpeak, voiceLanguageFor } from '../lib/voice/staadVoice'
+import { setZonos3Output } from '../lib/voice/zonos3'
 let ctx: AudioContext | null = null
 /* Recorded voice takes also go here, so they can be sent to the client's own device.
    Only the voice: the client's device makes its own nature sound. It lives in this
@@ -14,6 +16,10 @@ export function liveContext(): AudioContext {
   if (ctx.state === 'suspended') void ctx.resume()
   return ctx
 }
+
+/* The AI voice (Indian languages) plays here while a session runs, and into the
+   recorded-voice track, so the client's device hears it without running the model. */
+setZonos3Output(() => (ctx && ctx.state === 'running' ? { ctx, extra: tap } : null))
 
 /** The recorded-voice track of the live context, for the client's device. Never
     resumes the context: a paused journey must stay paused when a device connects. */
@@ -53,19 +59,16 @@ export function playBuffer(ctx: AudioContext, buf: AudioBuffer, gain = 1) {
   }
 }
 
-/** Browser text-to-speech, only as a preview when a block is not recorded yet. */
+/** Browser text-to-speech, only as a preview when a block is not recorded yet.
+    Goes through staadSpeak so it uses the same Indian English (or Hindi) voice as
+    the live journeys, not whichever English voice the browser lists first. */
 export function speakPreview(text: string, lang: 'en' | 'hi') {
   if (!('speechSynthesis' in window)) return false
-  window.speechSynthesis.cancel()
-  const u = new SpeechSynthesisUtterance(text.replace(/…/g, ', '))
-  u.lang = lang === 'hi' ? 'hi-IN' : 'en-IN'
-  u.rate = 0.85
-  const voice = window.speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang))
-  if (voice) u.voice = voice
-  window.speechSynthesis.speak(u)
+  staadCancel()
+  staadSpeak({ text: text.replace(/…/g, ', '), language: voiceLanguageFor(lang), type: 'instruction' })
   return true
 }
 
 export function stopSpeaking() {
-  if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+  staadCancel()
 }

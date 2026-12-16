@@ -2,6 +2,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, GripVertical, Headphones, Mic, Pe
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { BlockRecorder } from '../components/BlockRecorder'
+import { SimpleJourneyPage } from './SimpleJourneyPage'
 import { ClientPicker } from '../components/ClientPicker'
 import { StageMap } from '../components/StageMap'
 import { Button, ErrorNote, PageHeader, Pill, Spinner } from '../components/ui'
@@ -130,7 +131,7 @@ export function JourneyBuilderPage() {
       const r = id ? await api<{ id: string }>(`/journeys/${id}`, { method: 'PUT', body }) : await api<{ id: string }>('/journeys', { body })
       setDirty(false)
       if (then) nav(`/journeys/${r.id}/${then}`)
-      else if (!id) nav(`/journeys/${r.id}/edit`, { replace: true })
+      else if (!id) nav(`/journeys/${r.id}/edit${params.get('advanced') ? '?advanced=1' : ''}`, { replace: true })
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -139,6 +140,9 @@ export function JourneyBuilderPage() {
   }
 
   if (loading) return <Spinner />
+  // Each library protocol is one simple page that builds and starts the session; ?advanced=1 opens the full editor.
+  if (PROTOCOL_BY_KEY[protocolKey] && !params.get('advanced'))
+    return <SimpleJourneyPage key={id ?? 'new'} protocolKey={protocolKey} id={id} initial={{ title, clientId, lang, plan }} />
 
   return (
     <>
@@ -157,7 +161,7 @@ export function JourneyBuilderPage() {
             <Button variant="secondary" onClick={() => save('home')} disabled={!clientId} title={clientId ? '' : 'Choose a client first'}>
               <Headphones className="h-4 w-4" /> Home audio
             </Button>
-            <Button onClick={() => save('run')}>
+            <Button onClick={() => save('run')} disabled={!clientId} title={clientId ? '' : 'Choose a client first'}>
               <Play className="h-4 w-4" /> Run in session
             </Button>
           </>

@@ -9,14 +9,17 @@
 
    Pause holds everything still on every screen (video, nature sound, breath
    circle, teleprompter, autopilot); Resume continues from the same point. */
-import { ChevronsDown, Eye, EyeOff, Hand, LifeBuoy, Pause, Play, Repeat, SkipForward, Square, ThumbsUp } from 'lucide-react'
+import { ChevronsDown, Eye, EyeOff, FlaskConical, Hand, LifeBuoy, Pause, Play, Repeat, SkipForward, Square, ThumbsUp } from 'lucide-react'
+import { SpeechToggle, TrialBadge, TryButton } from '../components/SpeechToggle'
+import { TrialEnded } from '../components/TrialEnded'
+import { AiVoiceSwitch } from '../components/AiVoiceSwitch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Ambient, DEFAULT_SCENE, SCENE_BY_KEY, sceneLevels, type Layer, type Levels } from '../audio/ambient'
 import { liveContext } from '../audio/live'
 import { randomId } from '../lib/camera'
 import { confirmStop, useKeepSessionAlive, useSessionStop } from '../lib/keepAlive'
-import { staadCancel, staadSpeak, voiceLanguageFor, type VoiceLanguage } from '../lib/voice/staadVoice'
+import { staadCancel, staadSpeak, usesAiVoice, voiceLanguageFor, type VoiceLanguage } from '../lib/voice/staadVoice'
 import { AfterSession } from '../components/AfterSession'
 import { BackdropPicker } from '../components/BackdropPicker'
 import { BreathPacer } from '../components/BreathPacer'
@@ -77,6 +80,8 @@ interface Setup {
   script: string
   lang: Lang
   speakAloud: boolean
+  /** A try run: no client needed, nothing is saved. */
+  trial: boolean
 }
 
 function plan(lengthMin: number): Record<Stage, number> {
@@ -102,6 +107,7 @@ export function DescentPage() {
     script: '',
     lang: 'en',
     speakAloud: false,
+    trial: false,
   })
   const [result, setResult] = useState<{ log: SessionLog; summary: Record<string, unknown> } | null>(null)
   useKeepSessionAlive(phase !== 'setup', phase === 'live', 'A Sensory Descent session')
@@ -124,6 +130,8 @@ export function DescentPage() {
         }}
       />
     )
+  if (phase === 'after' && setup.trial)
+    return <TrialEnded title="Sensory Descent" onAgain={() => setPhase('setup')} backTo="/" backLabel="Done" />
   if (phase === 'after' && result) {
     const m = result.summary
     return (
@@ -143,7 +151,16 @@ export function DescentPage() {
       />
     )
   }
-  return <SetupView setup={setup} setSetup={setSetup} onStart={() => setPhase('live')} />
+  return (
+    <SetupView
+      setup={setup}
+      setSetup={setSetup}
+      onStart={(trial) => {
+        setSetup((s) => ({ ...s, trial }))
+        setPhase('live')
+      }}
+    />
+  )
 }
 
 /* ------------------------------------------------------------------ setup */
@@ -153,7 +170,7 @@ const choiceClass = (on: boolean) =>
   `rounded-full px-4 py-2 text-sm font-bold transition ${on ? 'bg-[var(--strong-bg)] text-[var(--strong-fg)] shadow-[var(--shadow-sm)]' : 'text-muted hover:text-ink'}`
 
 /** Setup in one card: who, how long, how stressed. The scene and everything else fold away. */
-function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (s: Setup) => Setup) => void; onStart: () => void }) {
+function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (s: Setup) => Setup) => void; onStart: (trial: boolean) => void }) {
   const set = (p: Partial<Setup>) => setSetup((s) => ({ ...s, ...p }))
   const durations = plan(setup.lengthMin)
   const [epoch] = useState(Date.now())
@@ -237,6 +254,7 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
                 <input type="checkbox" checked={setup.speakAloud} onChange={(e) => set({ speakAloud: e.target.checked })} />
                 Read the prompts aloud (text-to-speech)
               </label>
+              <AiVoiceSwitch />
 
               <div className="space-y-3 border-t border-line pt-5">
                 <label className="flex items-center gap-2 text-sm font-semibold">
@@ -300,9 +318,16 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
               <ClientScreenLink />
             </div>
           </div>
-          <Button size="lg" className="w-full" onClick={onStart}>
+          <Button size="lg" className="w-full" onClick={() => onStart(false)} disabled={!setup.clientId}>
             <Play className="h-5 w-5" /> Start session
           </Button>
+          <Button size="lg" variant="secondary" className="w-full" onClick={() => onStart(true)}>
+            <FlaskConical className="h-5 w-5" /> Try it
+          </Button>
+          <p className="text-center text-xs text-muted">
+            {setup.clientId ? '' : 'Choose a client above to start a session. '}
+            “Try it” runs the whole session as a practice: no client needed, and nothing is saved.
+          </p>
         </aside>
       </div>
     </>
@@ -354,7 +379,7 @@ interface Runtime {
   senseIdx: Record<Sense, number>
   senseLast: Record<Sense, number> // elapsed seconds when each sense was last prompted
   say: Say | null
-  speak: { id: string; text: string; lang: string } | null
+  speak: { id: string; text: string; lang: string; viaVoice?: boolean } | null
   speakAloud: boolean
   signals: SignalNote[]
   imageryEarly: number // Date.now() until which the "not deep yet" note shows
@@ -402,7 +427,9 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
     camera: null,
     sentDepth: -1,
   })
-  const log = useRef(new SessionLog())
+  const log = useRef(new SessionLog(setup.trial))
+  // Speech (text-to-speech) is off unless the therapist turns it on.
+  const [speech, setSpeechState] = useState(setup.speakAloud)
   const logStarted = useRef(false)
   const ambient = useRef<Ambient | null>(null)
   const sender = useRef<ReturnType<typeof screenSender> | null>(null)
@@ -418,7 +445,8 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
   // The client's camera, to this console only (one way).
   const camera = useConsoleCamera((m) => sender.current?.rtc(m))
   // The therapist's live mic, to the client's own device (one way).
-  const voice = useConsoleVoice((m) => sender.current?.voice(m), false)
+  // The voice-link track carries the AI voice to the client's device (there are no recordings here).
+  const voice = useConsoleVoice((m) => sender.current?.voice(m), true)
   const screenVoice = voice.screenVoice
 
   /** The depth the client sees and hears: lower while fractionation brightens the scene. */
@@ -462,9 +490,28 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
     rt.current.say = { label, text, until: Date.now() + ms }
     if (rt.current.speakAloud && text.trim()) {
       // The client's device speaks it; the console speaks it too, for the room.
-      rt.current.speak = { id: randomId(), text, lang: voiceLanguageFor(lang) }
+      rt.current.speak = { id: randomId(), text, lang: voiceLanguageFor(lang), viaVoice: usesAiVoice(voiceLanguageFor(lang)) }
       staadSpeak({ text, language: voiceLanguageFor(lang), type: 'instruction' })
     }
+  }
+
+  /** Hear a line read aloud once, on this computer only (never the client's screen),
+      whether Speech is on or off: to check how it sounds before using it. */
+  const tryLine = (text: string) => {
+    staadCancel()
+    staadSpeak({ text, language: voiceLanguageFor(lang), type: 'instruction', localOnly: true })
+  }
+
+  /** Turn speech on or off. Off stops whatever is being said, here and on the client's screen. */
+  const setSpeech = (on: boolean) => {
+    setSpeechState(on)
+    rt.current.speakAloud = on
+    if (!on) {
+      staadCancel()
+      rt.current.speak = null
+      push()
+    }
+    log.current.log('speech', { on })
   }
 
   /** The therapist typed a line: speak it on the client's screen (and the console)
@@ -473,7 +520,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
     const t = text.trim()
     if (!t) return
     rt.current.say = { label: 'Said to the client', text: t, until: Date.now() + SAY_MS }
-    rt.current.speak = { id: randomId(), text: t, lang: vlang }
+    rt.current.speak = { id: randomId(), text: t, lang: vlang, viaVoice: usesAiVoice(vlang) }
     staadSpeak({ text: t, language: vlang, type: 'instruction' })
     push()
   }
@@ -859,7 +906,10 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
-          <div className="text-sm text-muted">Sensory Descent{setup.client ? ` · ${setup.client.name}` : ' · practice run'}</div>
+          <div className="flex items-center gap-2 text-sm text-muted">
+            Sensory Descent{setup.client ? ` · ${setup.client.name}` : ''}
+            {setup.trial && <TrialBadge />}
+          </div>
           <div className="font-display text-[40px] leading-none tabular-nums">
             {mmss(r.elapsed)} <span className="text-lg text-faint">/ {mmss(total)}</span>
           </div>
@@ -872,6 +922,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
         </span>
         <ScreenStatus open={screenOpen} />
         <ClientScreenLink compact />
+        <SpeechToggle on={speech} onChange={setSpeech} />
         <Button size="sm" variant={r.paused ? 'primary' : 'quiet'} onClick={togglePause} disabled={r.grounding}>
           {r.paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />} {r.paused ? 'Resume' : 'Pause'}
         </Button>
@@ -933,6 +984,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
             <div className="rounded-[22px] bg-lime p-5">
               <div className="rs-label">{r.say.label} · say, slowly:</div>
               <p className={`text-2xl leading-snug ${lang === 'hi' ? 'hi' : ''}`}>{r.say.text}</p>
+              <TryButton className="mt-4" onClick={() => tryLine(r.say!.text)} />
             </div>
           ) : (
             <div className="rounded-[22px] p-5" style={{ background: STAGE_INFO[stage].soft }}>
@@ -942,6 +994,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
                   <li key={c}>• {c}</li>
                 ))}
               </ul>
+              <TryButton className="mt-4" onClick={() => tryLine(STAGE_CUES[stage][lang].join('. '))} />
             </div>
           )}
 

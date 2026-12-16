@@ -311,7 +311,8 @@ export function isZonos3Active(): boolean {
 /* Restore the opt-in on page load. A device that opted in before has the
    weights in Cache Storage, so this is a disk read, not a download. Deferred so
    it does not compete with the page's own startup. */
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/screen')) {
+  // (The client's screen never runs the model: the console sends it the voice.)
   const englishVoice = readStorage(EN_VOICE_KEY)
   state = {
     ...state,
@@ -343,19 +344,41 @@ function getAudio(): AudioContext {
   return audioCtx
 }
 
+/* During a live session the voice plays in the session's own AudioContext and
+   also into the track sent to the client's device (see audio/live.ts), so the
+   client hears it without running the model. Outside a session: its own context. */
+export interface Zonos3Output {
+  ctx: AudioContext
+  /** Also connect each chunk here (the recorded-voice track for the client), if set. */
+  extra: AudioNode | null
+}
+let outputGetter: (() => Zonos3Output | null) | null = null
+let lastCtx: AudioContext | null = null
+
+export function setZonos3Output(getter: (() => Zonos3Output | null) | null): void {
+  outputGetter = getter
+}
+
 /** Create/resume the AudioContext inside a user gesture. */
 export function primeAudio(): void {
   if (typeof window === 'undefined' || typeof AudioContext === 'undefined') return
   getAudio()
 }
 
-function schedule(pcm: Float32Array<ArrayBuffer>): AudioBufferSourceNode {
-  const ctx = getAudio()
+function schedule(pcm: Float32Array<ArrayBuffer>, localOnly = false): AudioBufferSourceNode {
+  const out = outputGetter?.() ?? null
+  const ctx = out?.ctx ?? getAudio()
+  // A different context has its own clock: start the queue afresh on it.
+  if (ctx !== lastCtx) {
+    cursor = 0
+    lastCtx = ctx
+  }
   const buffer = ctx.createBuffer(1, pcm.length, SAMPLE_RATE)
   buffer.copyToChannel(pcm, 0)
   const src = ctx.createBufferSource()
   src.buffer = buffer
   src.connect(ctx.destination)
+  if (out?.extra && !localOnly) src.connect(out.extra)
   // Small lead so the first chunk is not clipped; a chunk that arrives late
   // (generation slower than real time) starts now, leaving a gap, not overlap.
   const startAt = Math.max(cursor, ctx.currentTime + 0.05)
@@ -382,6 +405,8 @@ export interface Zonos3Line {
   /** Speak this line another way (the Web Speech path) when generation fails
    *  before any audio played. That path then owns onEnd. */
   fallback: () => void
+  /** Play it on this device only: never into the track sent to the client. */
+  localOnly?: boolean
 }
 
 interface QueuedLine extends Zonos3Line {
@@ -484,7 +509,7 @@ async function generate(line: QueuedLine): Promise<void> {
       if (myEpoch !== epoch) return // cancelled; cancel already fired onEnd
       if (done) break
       const pcm = assembler.push(value)
-      if (pcm.length) last = schedule(pcm)
+      if (pcm.length) last = schedule(pcm, line.localOnly)
     }
   } catch (err) {
     if (myEpoch !== epoch) return // the abort from cancelZonos3()

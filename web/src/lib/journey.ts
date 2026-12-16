@@ -7,7 +7,10 @@ import type { JourneyPlan, PlanBlock, Recording } from './types'
 export function blockDef(b: PlanBlock | undefined): BlockDef | undefined {
   if (!b) return undefined
   const c = b.custom
-  if (!c) return BLOCKS[b.key]
+  if (!c) {
+    const def = BLOCKS[b.key]
+    return def && b.video ? { ...def, video: b.video } : def
+  }
   const lib = c.from ? BLOCKS[c.from] : undefined
   return {
     key: b.key,
@@ -26,11 +29,18 @@ export const newCustomKey = () => `custom.${Math.random().toString(36).slice(2, 
 
 export function planFromProtocol(protocolKey: string): JourneyPlan {
   const p = PROTOCOL_BY_KEY[protocolKey]
-  return {
+  return withProtocolClips(protocolKey, {
     blocks: (p?.blocks ?? []).map((key) => ({ key, pauseAfterS: BLOCKS[key].pauseAfterS })),
     scene: protocolKey === 'safeplace' ? 'ocean' : protocolKey === 'autogenic' ? 'monsoon' : 'forestRiver',
     leadInS: 6,
-  }
+  })
+}
+
+/** Gives each library step the protocol's clip for it (also for journeys saved before the clips existed). */
+export function withProtocolClips(protocolKey: string, plan: JourneyPlan): JourneyPlan {
+  const clips = PROTOCOL_BY_KEY[protocolKey]?.clips
+  if (!clips) return plan
+  return { ...plan, blocks: plan.blocks.map((b) => (!b.custom && clips[b.key] ? { ...b, video: clips[b.key] } : b)) }
 }
 
 /** Length of one block: the recording if there is one, otherwise a reading estimate. */

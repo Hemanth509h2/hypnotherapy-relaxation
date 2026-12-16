@@ -231,26 +231,35 @@ creators: replace them with licensed footage before wider use.
 
 ### Progressive muscle relaxation step clips
 
-The PMR protocol is 25 steps (a ball of light travels through the body). Each step
-has a silent 720p clip, `web/public/videos/pmr/step-01.mp4` … `step-25.mp4`, cut
-from YouTube _1h-zizAGsc (YOGABODY, "Guided Meditation (20 min) - Progressive Muscle
-Relaxation") at the moments the narration reaches that step. In a journey run, the
-current step's clip loops on the client screen with no sound, and the step text is
-read once by text-to-speech when there is no recording of it. Click any step in
-"All steps" to go straight to it. To remake a clip (times in seconds):
+The PMR protocol is 8 short steps in plain words. Each step shows its own silent
+nature clip, `web/public/videos/pmr-nature/step-01.mp4` … `step-08.mp4`: public domain
+or CC0 footage from Wikimedia Commons (`CREDITS.txt` in that folder lists each source).
+They are made the same way as the safe-place clips below.
+
+(The older 25-step clips in `web/public/videos/pmr/`, cut from YouTube _1h-zizAGsc,
+are no longer used.)
+
+### Autogenic training step clips
+
+Each of the 13 autogenic steps shows its own silent nature clip,
+`web/public/videos/autogenic/step-01.mp4` … `step-13.mp4` (set by `clips` on the protocol
+in `web/src/data/protocols.ts`). All are CC0 footage from Wikimedia Commons, chosen to
+suit each formula (a rock face for heaviness, sunlight for warmth, fresh snow for the
+cool forehead); `CREDITS.txt` in that folder lists each source. They are made the same
+way as the safe-place clips below.
+
+### Safe-place imagery step clips
+
+Each of the 12 safe-place steps shows its own silent nature clip,
+`web/public/videos/safeplace/step-01.mp4` … `step-12.mp4` (set by `clips` on the
+protocol in `web/src/data/protocols.ts`, so autogenic training, which shares some
+steps, shows none). All are public domain or CC0 footage from Wikimedia Commons;
+`web/public/videos/safeplace/CREDITS.txt` lists each source page. To remake one from
+the downloaded original (at most 30 s, no sound):
 
 ```bash
-ffmpeg -ss 132 -to 200 -i pmr-full.mp4 -an -vf "scale=1280:720,format=yuv420p" \
-  -c:v libx264 -preset veryfast -crf 23 -maxrate 2800k -bufsize 5600k -g 48 \
-  -movflags +faststart web/public/videos/pmr/step-04.mp4
+ffmpeg -i SOURCE.webm -t 20 -an   -vf "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=30"   -c:v libx264 -preset slow -crf 31 -maxrate 2M -bufsize 4M -pix_fmt yuv420p   -movflags +faststart web/public/videos/safeplace/step-02.mp4
 ```
-
-Step start/end: 1 86–104, 2 101–110, 3 108–132, 4 132–200, 5 200–248, 6 248–299,
-7 299–339, 8 339–383, 9 383–415, 10 415–459, 11 459–505, 12 505–561, 13 561–615,
-14 615–682, 15 682–734, 16 734–784, 17 784–845, 18 845–894, 19 894–933,
-20 933–1001, 21 1001–1052, 22 1052–1112, 23 1112–1134, 24 1134–1154, 25 1154–1174.
-Like the nature videos, they belong to their creator: replace them with licensed or
-your own footage before wider use.
 
 ## Layout
 

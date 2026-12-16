@@ -41,6 +41,8 @@ export interface ProtocolDef {
   summary: string
   basis: string
   blocks: string[]
+  /** Silent clips for this protocol's steps, by block key (web/public/videos/...). */
+  clips?: Record<string, string>
 }
 
 export const GROUP_NAME: Record<BlockGroup, string> = {
@@ -50,38 +52,22 @@ export const GROUP_NAME: Record<BlockGroup, string> = {
   safeplace: 'Safe-place imagery',
 }
 
-/* Progressive muscle relaxation: 25 short steps with a glowing ball of light
-   that travels through the body. Each step has its own silent video clip
-   (web/public/videos/pmr/step-NN.mp4), shown on a loop while the step is on. */
+/* Progressive muscle relaxation, kept minimal: 8 short steps in everyday words.
+   Each tense step is the same simple pattern: squeeze, hold for 5 seconds, let go.
+   Each step shows its own calm nature clip on a loop, silent
+   (web/public/videos/pmr-nature/step-NN.mp4; public domain or CC0, see CREDITS.txt there). */
 const PMR_STEPS: [title: string, stage: Stage, en: string, hi: string][] = [
-  ['Lie down comfortably', 'alert', 'Lie down comfortably on your back with your head slightly elevated, hands beside you and palms facing upwards.', 'पीठ के बल आराम से लेट जाइए, सिर थोड़ा ऊँचा रखिए, हाथ शरीर के बगल में और हथेलियाँ ऊपर की ओर।'],
-  ['Eyes closed, breathe gently', 'alert', 'Close your eyes and breathe gently through your nose.', 'आँखें बंद कीजिए और नाक से धीरे-धीरे साँस लीजिए।'],
-  ['The glowing yellow ball', 'relaxed', 'Visualize a small, glowing yellow ball of light.', 'रोशनी की एक छोटी, चमकती हुई पीली गेंद की कल्पना कीजिए।'],
-  ['Right foot', 'relaxed', 'Move the ball to your right foot, clench your toes for 5 seconds, and relax.', 'गेंद को अपने दाहिने पैर में ले जाइए, पैर की उंगलियों को 5 सेकंड तक भींचिए, और ढीला छोड़ दीजिए।'],
-  ['Right calf', 'relaxed', 'Move the ball to your right calf, flex your foot towards your face for 5 seconds, and relax.', 'गेंद को अपनी दाहिनी पिंडली में ले जाइए, पंजे को 5 सेकंड तक चेहरे की ओर मोड़िए, और ढीला छोड़ दीजिए।'],
-  ['Right thigh', 'relaxed', 'Move the ball to your right thigh, contract your quadriceps and hamstrings for 5 seconds, and relax.', 'गेंद को अपनी दाहिनी जाँघ में ले जाइए, जाँघ के आगे और पीछे की मांसपेशियों को 5 सेकंड तक कसिए, और ढीला छोड़ दीजिए।'],
-  ['Left foot', 'relaxed', 'Move the ball to your left foot, clench your toes for 5 seconds, and relax.', 'गेंद को अपने बाएँ पैर में ले जाइए, पैर की उंगलियों को 5 सेकंड तक भींचिए, और ढीला छोड़ दीजिए।'],
-  ['Left calf', 'relaxed', 'Move the ball to your left calf, flex your foot towards your knee for 5 seconds, and relax.', 'गेंद को अपनी बाईं पिंडली में ले जाइए, पंजे को 5 सेकंड तक घुटने की ओर मोड़िए, और ढीला छोड़ दीजिए।'],
-  ['Left thigh', 'relaxed', 'Move the ball to your left thigh, contract your quadriceps and hamstrings for 5 seconds, and relax.', 'गेंद को अपनी बाईं जाँघ में ले जाइए, जाँघ के आगे और पीछे की मांसपेशियों को 5 सेकंड तक कसिए, और ढीला छोड़ दीजिए।'],
-  ['Pelvis', 'relaxed', 'Move the ball to your pelvis, press your lower back gently against the floor for 5 seconds, and relax.', 'गेंद को अपने पेल्विस (कूल्हों के बीच) में ले जाइए, कमर के निचले हिस्से को 5 सेकंड तक धीरे से ज़मीन पर दबाइए, और ढीला छोड़ दीजिए।'],
-  ['Above the navel', 'relaxed', 'Move the ball above your navel, pull your belly button in and upwards for 5 seconds, and relax.', 'गेंद को नाभि के ऊपर ले जाइए, नाभि को 5 सेकंड तक अंदर और ऊपर की ओर खींचिए, और ढीला छोड़ दीजिए।'],
-  ['Right palm', 'relaxed', 'Move the ball to your right palm, clench your fist for 5 seconds, and relax.', 'गेंद को अपनी दाहिनी हथेली में ले जाइए, 5 सेकंड तक मुट्ठी भींचिए, और ढीला छोड़ दीजिए।'],
-  ['Right forearm', 'relaxed', 'Move the ball to your right forearm, squeeze an imaginary tennis ball for 5 seconds, and relax.', 'गेंद को अपनी दाहिनी कलाई के ऊपर वाले हिस्से (फ़ोरआर्म) में ले जाइए, 5 सेकंड तक एक काल्पनिक टेनिस बॉल को दबाइए, और ढीला छोड़ दीजिए।'],
-  ['Right upper arm', 'relaxed', 'Move the ball to your right upper arm, squeeze an imaginary watermelon between your arms for 5 seconds, and relax.', 'गेंद को अपनी दाहिनी ऊपरी बाँह में ले जाइए, 5 सेकंड तक बाँह के बीच एक काल्पनिक तरबूज़ को दबाइए, और ढीला छोड़ दीजिए।'],
-  ['Left palm', 'relaxed', 'Move the ball to your left palm, clench your fist for 5 seconds, and relax.', 'गेंद को अपनी बाईं हथेली में ले जाइए, 5 सेकंड तक मुट्ठी भींचिए, और ढीला छोड़ दीजिए।'],
-  ['Left forearm', 'relaxed', 'Move the ball to your left forearm, squeeze an imaginary tennis ball for 5 seconds, and relax.', 'गेंद को अपनी बाईं कलाई के ऊपर वाले हिस्से (फ़ोरआर्म) में ले जाइए, 5 सेकंड तक एक काल्पनिक टेनिस बॉल को दबाइए, और ढीला छोड़ दीजिए।'],
-  ['Left upper arm', 'relaxed', 'Move the ball to your left upper arm, squeeze an imaginary watermelon between your arms for 5 seconds, and relax.', 'गेंद को अपनी बाईं ऊपरी बाँह में ले जाइए, 5 सेकंड तक बाँह के बीच एक काल्पनिक तरबूज़ को दबाइए, और ढीला छोड़ दीजिए।'],
-  ['Centre of the chest', 'deep', 'Move the ball to the centre of your chest, expand and tighten your chest for 5 seconds, and relax.', 'गेंद को छाती के बीच में ले जाइए, 5 सेकंड तक छाती को फुलाकर कसिए, और ढीला छोड़ दीजिए।'],
-  ['Throat', 'deep', 'Move the ball to your throat, gently tense your neck muscles for 5 seconds, and relax.', 'गेंद को अपने गले में ले जाइए, 5 सेकंड तक गर्दन की मांसपेशियों को हल्का सा कसिए, और ढीला छोड़ दीजिए।'],
-  ['Jaw and cheeks', 'deep', 'Move the ball behind your nose, tense your jaw and cheeks as if biting an apple for 5 seconds, and relax.', 'गेंद को नाक के पीछे ले जाइए, 5 सेकंड तक जबड़े और गालों को ऐसे कसिए जैसे सेब काट रहे हों, और ढीला छोड़ दीजिए।'],
-  ['Between the eyebrows', 'deep', 'Move the ball between your eyebrows, scrunch your eyes, eyebrows and nose for 5 seconds, and relax.', 'गेंद को भौंहों के बीच ले जाइए, 5 सेकंड तक आँखें, भौंहें और नाक सिकोड़िए, और ढीला छोड़ दीजिए।'],
-  ['Up to the crown', 'deep', 'Slowly move the ball towards the crown of your head while inhaling for 4 counts and exhaling for 4 counts.', 'चार गिनती तक साँस लेते हुए और चार गिनती तक छोड़ते हुए, गेंद को धीरे-धीरे सिर के सबसे ऊपरी हिस्से की ओर ले जाइए।'],
-  ['The ball leaves', 'deep', 'Take a deep breath and visualize the yellow ball leaving through the crown of your head and disappearing.', 'एक गहरी साँस लीजिए और देखिए कि पीली गेंद सिर के ऊपर से बाहर निकलकर ग़ायब हो रही है।'],
-  ['Heavy and soft', 'deep', 'Allow your entire body to become heavy, soft and completely relaxed.', 'अपने पूरे शरीर को भारी, नरम और पूरी तरह आरामदायक हो जाने दीजिए।'],
-  ['Peace and stillness', 'deep', 'Continue breathing naturally, remain still and enjoy the feeling of peace and relaxation.', 'स्वाभाविक रूप से साँस लेते रहिए, स्थिर रहिए, और शांति और आराम के इस एहसास का आनंद लीजिए।'],
+  ['Get comfortable', 'alert', 'Lie down comfortably. Close your eyes and breathe slowly.', 'आराम से लेट जाइए। आँखें बंद कीजिए और धीरे-धीरे साँस लीजिए।'],
+  ['Feet and legs', 'relaxed', 'Curl your toes and tighten your legs. Hold for 5 seconds… and let go.', 'पैर की उंगलियाँ मोड़िए और पैरों को कसिए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
+  ['Tummy', 'relaxed', 'Pull your tummy in. Hold for 5 seconds… and let go.', 'पेट को अंदर खींचिए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
+  ['Hands and arms', 'relaxed', 'Make tight fists with both hands. Hold for 5 seconds… and let go.', 'दोनों हाथों की मुट्ठी कसकर बंद कीजिए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
+  ['Shoulders', 'relaxed', 'Lift your shoulders up to your ears. Hold for 5 seconds… and let go.', 'कंधों को कानों की ओर ऊपर उठाइए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
+  ['Face', 'deep', 'Squeeze your eyes shut and scrunch up your face. Hold for 5 seconds… and let go.', 'आँखें कसकर भींचिए और चेहरा सिकोड़िए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
+  ['Let go all over', 'deep', 'Take a deep breath in… and slowly breathe out. Let your whole body go heavy and soft.', 'एक गहरी साँस लीजिए… और धीरे-धीरे छोड़िए। पूरे शरीर को भारी और ढीला हो जाने दीजिए।'],
+  ['Rest', 'deep', 'Breathe normally and stay still. Enjoy this calm feeling.', 'सामान्य रूप से साँस लेते रहिए और स्थिर रहिए। इस शांति का आनंद लीजिए।'],
 ]
 
-export const PMR_STEP_KEYS = PMR_STEPS.map((_, i) => `pmr.step${String(i + 1).padStart(2, '0')}`)
+export const PMR_STEP_KEYS = PMR_STEPS.map((_, i) => `pmr.easy${i + 1}`)
 
 const PMR_BLOCKS: BlockDef[] = PMR_STEPS.map(([title, stage, en, hi], i) => ({
   key: PMR_STEP_KEYS[i],
@@ -89,10 +75,10 @@ const PMR_BLOCKS: BlockDef[] = PMR_STEPS.map(([title, stage, en, hi], i) => ({
   stage,
   kind: 'standard',
   group: 'pmr',
-  pauseAfterS: 4,
+  pauseAfterS: 5,
   cue: { en: [en], hi: [hi] },
   script: { en, hi },
-  video: `/videos/pmr/step-${String(i + 1).padStart(2, '0')}.mp4`,
+  video: `/videos/pmr-nature/step-${String(i + 1).padStart(2, '0')}.mp4`,
   spoken: {
     'en-IN': en,
     'hi-IN': hi,
@@ -456,8 +442,8 @@ export const PROTOCOLS: ProtocolDef[] = [
     key: 'pmr',
     title: 'Progressive muscle relaxation',
     titleHi: 'प्रगतिशील मांसपेशी विश्राम',
-    summary: 'A glowing ball of light travels through the body in 25 short steps: tense each part for 5 seconds, then let go. Each step has its own video.',
-    basis: 'Jacobson’s tense-and-release, with ball-of-light imagery and paced breathing.',
+    summary: 'Eight short steps in plain words: squeeze one part of the body for 5 seconds, then let go. Feet, tummy, hands, shoulders, face, then rest.',
+    basis: 'Jacobson’s tense-and-release, simplified.',
     blocks: ['personal.welcome', ...PMR_STEP_KEYS, 'common.return', 'personal.closing'],
   },
   {
@@ -481,6 +467,13 @@ export const PROTOCOLS: ProtocolDef[] = [
       'ag.close',
       'personal.closing',
     ],
+    /* Calm nature footage, one clip per step, all CC0 from Wikimedia Commons
+       (sources in web/public/videos/autogenic/CREDITS.txt). */
+    clips: Object.fromEntries(
+      ['personal.welcome', 'common.settle', 'common.breath', 'ag.intro', 'ag.heavy', 'ag.warm', 'ag.heart', 'ag.breath', 'ag.solar', 'ag.forehead', 'common.anchor', 'ag.close', 'personal.closing'].map(
+        (k, i) => [k, `/videos/autogenic/step-${String(i + 1).padStart(2, '0')}.mp4`],
+      ),
+    ),
   },
   {
     key: 'safeplace',
@@ -502,6 +495,13 @@ export const PROTOCOLS: ProtocolDef[] = [
       'common.return',
       'personal.closing',
     ],
+    /* Calm nature footage, one clip per step, all public domain or CC0 from
+       Wikimedia Commons (sources in web/public/videos/safeplace/CREDITS.txt). */
+    clips: Object.fromEntries(
+      ['personal.welcome', 'common.settle', 'common.breath', 'common.deepen', 'sp.intro', 'personal.safeplace', 'sp.senses', 'sp.rest', 'common.anchor', 'sp.leave', 'common.return', 'personal.closing'].map(
+        (k, i) => [k, `/videos/safeplace/step-${String(i + 1).padStart(2, '0')}.mp4`],
+      ),
+    ),
   },
 ]
 
