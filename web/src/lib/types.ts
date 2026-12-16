@@ -42,6 +42,8 @@ export interface PlanBlock {
   /** A clip this protocol shows for the step (e.g. safe-place nature footage),
       for library steps shared with protocols that show none. */
   video?: string
+  /** This protocol's own name for the step (library steps keep their name elsewhere). */
+  title?: string
 }
 
 export interface CustomStep {

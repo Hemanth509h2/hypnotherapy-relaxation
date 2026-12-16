@@ -1,7 +1,8 @@
 import { clipSrc } from '../lib/clipCache'
 import { useEffect, useRef, useState } from 'react'
 import { SCENE_BY_KEY, type SceneDef } from '../audio/ambient'
-import { youTubeEmbedUrl, type Backdrop } from '../lib/backdrop'
+import type { Backdrop } from '../lib/backdrop'
+import { YouTubeFrame } from './YouTubeFrame'
 
 /* What the client sees: a looping video or a drawn nature scene, dimmed and
    slowed by depth. Visuals matter mainly in the first minutes (eyes close after
@@ -33,14 +34,10 @@ export function SceneView({ scene, backdrop, depth, grounding, videoVolume = 1, 
   return (
     <div className={`overflow-hidden bg-black ${position} ${className}`} style={{ containerType: 'size' }}>
       {backdrop.kind === 'youtube' ? (
-        <iframe
-          key={backdrop.id}
-          src={youTubeEmbedUrl(backdrop.id)}
-          title="Nature video"
-          allow="autoplay; encrypted-media"
-          referrerPolicy="strict-origin-when-cross-origin"
-          tabIndex={-1}
-          className="pointer-events-none absolute top-1/2 left-1/2 border-0"
+        <YouTubeFrame
+          id={backdrop.id}
+          paused={paused}
+          className="absolute top-1/2 left-1/2"
           style={{
             width: 'max(100cqw, calc(100cqh * 16 / 9))',
             height: 'max(100cqh, calc(100cqw * 9 / 16))',
@@ -196,7 +193,10 @@ function FileVideo({
       if (d < -dur / 2) d += dur
       if (Math.abs(d) > 1) {
         v.playbackRate = 1
-        v.currentTime = (target + 0.2) % dur // a little ahead: the seek itself takes time
+        const to = (target + 0.2) % dur // a little ahead: the seek itself takes time
+        // Where the video can't be moved to (not downloaded, and the server sends only
+        // whole files), a seek would restart it every time: let it play on instead.
+        if (v.seekable.length && v.seekable.end(v.seekable.length - 1) >= to) v.currentTime = to
       } else if (Math.abs(d) > 0.03) {
         v.playbackRate = Math.max(0.94, Math.min(1.06, 1 - d * 0.5))
       } else if (v.playbackRate !== 1) {

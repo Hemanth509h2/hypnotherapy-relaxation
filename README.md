@@ -231,13 +231,16 @@ creators: replace them with licensed footage before wider use.
 
 ### Progressive muscle relaxation step clips
 
-The PMR protocol is 8 short steps in plain words. Each step shows its own silent
-nature clip, `web/public/videos/pmr-nature/step-01.mp4` … `step-08.mp4`: public domain
-or CC0 footage from Wikimedia Commons (`CREDITS.txt` in that folder lists each source).
-They are made the same way as the safe-place clips below.
+The PMR protocol is 8 short steps in plain words. Each step loops a silent clip cut
+from YouTube _1h-zizAGsc (YOGABODY, "Guided Meditation (20 min) - Progressive Muscle
+Relaxation"), at the part that works on the same muscles. The clips are
+`web/public/videos/pmr/step-01.mp4` … `step-25.mp4`; steps 1 to 8 use clips 1, 4, 11,
+12, 18, 21, 24 and 25 (`PMR_CLIPS` in `web/src/data/protocols.ts`). Keep the others:
+journeys saved earlier may still point at them.
 
-(The older 25-step clips in `web/public/videos/pmr/`, cut from YouTube _1h-zizAGsc,
-are no longer used.)
+The footage belongs to its creator: get permission, or replace it with licensed or
+your own footage, before wider use. Public domain / CC0 nature clips for the same 8
+steps are in `web/public/videos/pmr-nature/` (`CREDITS.txt` there lists each source).
 
 ### Autogenic training step clips
 
@@ -248,12 +251,20 @@ suit each formula (a rock face for heaviness, sunlight for warmth, fresh snow fo
 cool forehead); `CREDITS.txt` in that folder lists each source. They are made the same
 way as the safe-place clips below.
 
-### Safe-place imagery step clips
+### Safe-place imagery video
 
-Each of the 12 safe-place steps shows its own silent nature clip,
-`web/public/videos/safeplace/step-01.mp4` … `step-12.mp4` (set by `clips` on the
-protocol in `web/src/data/protocols.ts`, so autogenic training, which shares some
-steps, shows none). All are public domain or CC0 footage from Wikimedia Commons;
+Each safe-place step loops a silent clip, `web/public/videos/safeplace-guided/step-01.mp4`
+… `step-12.mp4`, cut from YouTube LomAPbJ6Huk (yoginimelbourne, "Grounding meditation |
+Safe place visualisation") where its narration reaches the same point. Start/end in
+seconds: 1 19.5–93, 2 94–121, 3 121–180, 4 180–204, 5 204–265, 6 265–290, 7 290–393,
+8 393–473, 9 504–587, 10 587–612, 11 612–705, 12 706–733.4 (the creator's title and
+credits are left out). The step names are set by `titles` on the protocol, so the
+shared steps keep their names in the other protocols. The footage belongs to its
+creator: get permission, or use your own or licensed footage, before wider use.
+
+The earlier nature clips, one per step, are still in `web/public/videos/safeplace/`
+(`step-01.mp4` … `step-12.mp4`): steps reworded in saved journeys may point at them.
+All are public domain or CC0 footage from Wikimedia Commons;
 `web/public/videos/safeplace/CREDITS.txt` lists each source page. To remake one from
 the downloaded original (at most 30 s, no sound):
 

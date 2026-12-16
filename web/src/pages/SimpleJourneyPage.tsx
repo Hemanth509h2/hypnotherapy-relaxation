@@ -4,7 +4,7 @@
    journey and getting ready to run it are the same screen, so there is nothing
    to save first: "Start" saves and goes straight into the live session. */
 import { ArrowLeft, Check, FlaskConical, MonitorUp, PenLine, Play } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ClientPicker } from '../components/ClientPicker'
 import { ClientScreenLink } from '../components/ClientScreenLink'
@@ -200,9 +200,21 @@ export function SimpleJourneyPage({
 
 /** A small still of the step's clip; it plays while the pointer is over it. */
 function ClipPreview({ src }: { src: string }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  // Its own address (?preview) and released on leaving: a preview still downloading would
+  // make the session's video of the same clip wait for it.
+  useEffect(() => {
+    const v = ref.current
+    if (!v) return
+    v.src = `${src}?preview#t=1`
+    return () => {
+      v.removeAttribute('src')
+      v.load()
+    }
+  }, [src])
   return (
     <video
-      src={`${src}#t=1`}
+      ref={ref}
       className="h-[54px] w-24 flex-none rounded-lg bg-night object-cover"
       preload="metadata"
       muted

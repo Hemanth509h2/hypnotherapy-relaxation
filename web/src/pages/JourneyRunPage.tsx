@@ -30,7 +30,8 @@ import { AiVoiceSwitch } from '../components/AiVoiceSwitch'
 import { useZonos3 } from '../lib/voice/zonos3'
 import { TrialEnded } from '../components/TrialEnded'
 import { randomId } from '../lib/camera'
-import { clipSrc, preloadClips } from '../lib/clipCache'
+import { StepClip } from '../components/StepClip'
+import { preloadClips } from '../lib/clipCache'
 import { confirmStop, useKeepSessionAlive, useSessionStop } from '../lib/keepAlive'
 import { pickSpeakable, staadCancel, staadSpeak, usesAiVoice, VOICE_LANGUAGES, voiceLanguageFor, type VoiceLanguage } from '../lib/voice/staadVoice'
 import { SessionLog } from '../lib/sessionLog'
@@ -656,7 +657,7 @@ function LivePlayer({
           <div className="rs-card p-6">
             {cur?.video && (
               <div className="relative mb-5 overflow-hidden rounded-2xl bg-night">
-                <video key={`${cur.video}-${idx}`} src={clipSrc(cur.video)} className="aspect-video w-full object-cover" autoPlay loop muted playsInline />
+                <StepClip key={`${cur.video}-${idx}`} url={cur.video} className="aspect-video w-full object-cover" />
                 <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur">
                   <Film className="h-3 w-3" /> On the client screen · looping, silent
                 </span>
