@@ -43,6 +43,8 @@ export interface ProtocolDef {
   blocks: string[]
   /** Silent clips for this protocol's steps, by block key (web/public/videos/...). */
   clips?: Record<string, string>
+  /** This protocol's own step names, by block key; other protocols keep the block's title. */
+  titles?: Record<string, string>
 }
 
 export const GROUP_NAME: Record<BlockGroup, string> = {
@@ -54,8 +56,8 @@ export const GROUP_NAME: Record<BlockGroup, string> = {
 
 /* Progressive muscle relaxation, kept minimal: 8 short steps in everyday words.
    Each tense step is the same simple pattern: squeeze, hold for 5 seconds, let go.
-   Each step shows its own calm nature clip on a loop, silent
-   (web/public/videos/pmr-nature/step-NN.mp4; public domain or CC0, see CREDITS.txt there). */
+   Each step shows the matching part of YouTube _1h-zizAGsc (YOGABODY) on a loop,
+   silent (web/public/videos/pmr/step-NN.mp4; see PMR_CLIPS and the README). */
 const PMR_STEPS: [title: string, stage: Stage, en: string, hi: string][] = [
   ['Get comfortable', 'alert', 'Lie down comfortably. Close your eyes and breathe slowly.', 'आराम से लेट जाइए। आँखें बंद कीजिए और धीरे-धीरे साँस लीजिए।'],
   ['Feet and legs', 'relaxed', 'Curl your toes and tighten your legs. Hold for 5 seconds… and let go.', 'पैर की उंगलियाँ मोड़िए और पैरों को कसिए। 5 सेकंड रोकिए… और ढीला छोड़ दीजिए।'],
@@ -66,6 +68,9 @@ const PMR_STEPS: [title: string, stage: Stage, en: string, hi: string][] = [
   ['Let go all over', 'deep', 'Take a deep breath in… and slowly breathe out. Let your whole body go heavy and soft.', 'एक गहरी साँस लीजिए… और धीरे-धीरे छोड़िए। पूरे शरीर को भारी और ढीला हो जाने दीजिए।'],
   ['Rest', 'deep', 'Breathe normally and stay still. Enjoy this calm feeling.', 'सामान्य रूप से साँस लेते रहिए और स्थिर रहिए। इस शांति का आनंद लीजिए।'],
 ]
+
+/** For each step above, the clip (step-NN) where the video works on that part of the body. */
+const PMR_CLIPS = [1, 4, 11, 12, 18, 21, 24, 25]
 
 export const PMR_STEP_KEYS = PMR_STEPS.map((_, i) => `pmr.easy${i + 1}`)
 
@@ -78,7 +83,7 @@ const PMR_BLOCKS: BlockDef[] = PMR_STEPS.map(([title, stage, en, hi], i) => ({
   pauseAfterS: 5,
   cue: { en: [en], hi: [hi] },
   script: { en, hi },
-  video: `/videos/pmr-nature/step-${String(i + 1).padStart(2, '0')}.mp4`,
+  video: `/videos/pmr/step-${String(PMR_CLIPS[i]).padStart(2, '0')}.mp4`,
   spoken: {
     'en-IN': en,
     'hi-IN': hi,
@@ -495,11 +500,25 @@ export const PROTOCOLS: ProtocolDef[] = [
       'common.return',
       'personal.closing',
     ],
-    /* Calm nature footage, one clip per step, all public domain or CC0 from
-       Wikimedia Commons (sources in web/public/videos/safeplace/CREDITS.txt). */
+    titles: {
+      'personal.welcome': 'Welcome and getting comfortable',
+      'common.settle': 'Grounding: feel where you are',
+      'common.breath': 'Slow, easy breathing',
+      'common.deepen': 'Going deeper: ten steps down',
+      'sp.intro': 'Imagine your safe place',
+      'personal.safeplace': 'Step into your safe place',
+      'sp.senses': 'See, hear and feel it',
+      'sp.rest': 'Rest in your safe place',
+      'common.anchor': 'Keep the calm: thumb and finger',
+      'sp.leave': 'Leaving, knowing you can return',
+      'common.return': 'Coming back to the room',
+      'personal.closing': 'Closing and thank you',
+    },
+    /* Silent parts of YouTube LomAPbJ6Huk, each cut where its narration reaches the
+       same point as the step (times in the README). */
     clips: Object.fromEntries(
       ['personal.welcome', 'common.settle', 'common.breath', 'common.deepen', 'sp.intro', 'personal.safeplace', 'sp.senses', 'sp.rest', 'common.anchor', 'sp.leave', 'common.return', 'personal.closing'].map(
-        (k, i) => [k, `/videos/safeplace/step-${String(i + 1).padStart(2, '0')}.mp4`],
+        (k, i) => [k, `/videos/safeplace-guided/step-${String(i + 1).padStart(2, '0')}.mp4`],
       ),
     ),
   },

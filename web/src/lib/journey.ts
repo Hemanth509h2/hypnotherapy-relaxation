@@ -9,7 +9,7 @@ export function blockDef(b: PlanBlock | undefined): BlockDef | undefined {
   const c = b.custom
   if (!c) {
     const def = BLOCKS[b.key]
-    return def && b.video ? { ...def, video: b.video } : def
+    return def && { ...def, title: b.title ?? def.title, video: b.video ?? def.video }
   }
   const lib = c.from ? BLOCKS[c.from] : undefined
   return {
@@ -36,11 +36,13 @@ export function planFromProtocol(protocolKey: string): JourneyPlan {
   })
 }
 
-/** Gives each library step the protocol's clip for it (also for journeys saved before the clips existed). */
+/** Gives each library step the protocol's clip and name for it (also for journeys saved before they existed). */
 export function withProtocolClips(protocolKey: string, plan: JourneyPlan): JourneyPlan {
-  const clips = PROTOCOL_BY_KEY[protocolKey]?.clips
-  if (!clips) return plan
-  return { ...plan, blocks: plan.blocks.map((b) => (!b.custom && clips[b.key] ? { ...b, video: clips[b.key] } : b)) }
+  const { clips = {}, titles = {} } = PROTOCOL_BY_KEY[protocolKey] ?? {}
+  return {
+    ...plan,
+    blocks: plan.blocks.map((b) => (b.custom ? b : { ...b, video: clips[b.key] ?? b.video, title: titles[b.key] ?? b.title })),
+  }
 }
 
 /** Length of one block: the recording if there is one, otherwise a reading estimate. */

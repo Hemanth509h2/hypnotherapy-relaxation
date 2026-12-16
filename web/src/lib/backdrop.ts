@@ -95,6 +95,7 @@ export function youTubeEmbedUrl(id: string) {
     rel: '0',
     playsinline: '1',
     iv_load_policy: '3',
+    enablejsapi: '1', // lets the page pause it (YouTubeFrame)
   })
   return `https://www.youtube-nocookie.com/embed/${id}?${p}`
 }
