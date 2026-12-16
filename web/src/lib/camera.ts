@@ -5,12 +5,30 @@
    relay. Nothing is recorded or stored, and the client screen never shows the
    video. The client must allow it on their own device and can turn it off any time.
 
-   Public STUN servers help the two devices find a direct path. Without a TURN
-   relay server, a few strict networks (some offices, some mobile carriers) cannot
+   Public STUN servers help the two devices find a direct path. When the server has a
+   Cloudflare TURN key, the video relays through Cloudflare whenever a direct path is
+   blocked (different routers, mobile data, offices). Without one, those cannot
    connect; the console then says so. */
 import type { RtcMsg } from './screenChannel'
 
-export const ICE: RTCConfiguration = { bundlePolicy: 'max-bundle', iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] }
+const STUN_ONLY: RTCIceServer[] = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }]
+let ice: { at: number; servers: Promise<RTCIceServer[]> } | null = null
+
+/** How the two devices find each other: STUN, plus Cloudflare's TURN relay when the
+    server has a key (so strict networks still connect). Fetched once an hour. */
+export async function iceConfig(): Promise<RTCConfiguration> {
+  if (!ice || Date.now() - ice.at > 60 * 60 * 1000) {
+    const servers = fetch('/api/ice', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((b: { iceServers?: RTCIceServer[] }) => (b.iceServers?.length ? b.iceServers : STUN_ONLY))
+      .catch(() => {
+        ice = null // try again next time
+        return STUN_ONLY
+      })
+    ice = { at: Date.now(), servers }
+  }
+  return { bundlePolicy: 'max-bundle', iceServers: await ice.servers }
+}
 
 export const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join('')
 
@@ -55,8 +73,10 @@ export class ConsoleCamera {
       return
     }
     if (m.sdp?.type !== 'offer') return
+    const cfg = await iceConfig()
+    if (!this.enabled) return
     this.close()
-    const pc = new RTCPeerConnection(ICE)
+    const pc = new RTCPeerConnection(cfg)
     this.pc = pc
     this.peer = m.id
     this.onStatus('connecting')
@@ -125,9 +145,11 @@ export class ClientCamera {
   /** (Re)connect to the console: a new offer with this device's camera. */
   async offer() {
     if (!this.stream) return
+    const cfg = await iceConfig()
+    if (!this.stream) return // stopped while waiting
     clearTimeout(this.retryTimer)
     this.pc?.close()
-    const pc = new RTCPeerConnection(ICE)
+    const pc = new RTCPeerConnection(cfg)
     this.pc = pc
     this.id = randomId()
     for (const t of this.stream.getTracks()) pc.addTrack(t, this.stream)

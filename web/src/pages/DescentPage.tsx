@@ -3,13 +3,13 @@
    The planned session runs on its own timeline (autopilot): alert → relaxed →
    deep → return. Depth (a 0 to 10 dial) drives sound and visuals together. While
    working, the therapist has four large buttons: Deeper, Next stage, Body prompt
-   and Ground / Stop, plus quick tools (fractionation, kinesthetic prompts, senses,
-   imagery, client signals) and a teleprompter. Everything else is under
-   "Advanced". Every press is logged.
+   and Ground / Stop, and hold to speak. The other prompts (fractionation,
+   kinesthetic, senses, imagery, eye fixation), the teleprompter and "Advanced"
+   fold away, one click from view. Every press is logged.
 
    Pause holds everything still on every screen (video, nature sound, breath
    circle, teleprompter, autopilot); Resume continues from the same point. */
-import { ChevronsDown, Eye, EyeOff, Hand, LifeBuoy, Mic, Monitor, MonitorUp, Pause, Play, Repeat, SkipForward, Smartphone, Square, ThumbsUp } from 'lucide-react'
+import { ChevronsDown, Eye, EyeOff, Hand, LifeBuoy, Pause, Play, Repeat, SkipForward, Square, ThumbsUp } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Ambient, DEFAULT_SCENE, SCENE_BY_KEY, sceneLevels, type Layer, type Levels } from '../audio/ambient'
@@ -20,17 +20,17 @@ import { staadCancel, staadSpeak, voiceLanguageFor, type VoiceLanguage } from '.
 import { AfterSession } from '../components/AfterSession'
 import { BackdropPicker } from '../components/BackdropPicker'
 import { BreathPacer } from '../components/BreathPacer'
-import { ClientCameraPanel, useConsoleCamera } from '../components/ClientCamera'
+import { useConsoleCamera } from '../components/ClientCamera'
 import { ClientPicker } from '../components/ClientPicker'
-import { ClientScreenLink } from '../components/ClientScreenLink'
+import { ClientScreenLink, ScreenStatus } from '../components/ClientScreenLink'
 import { HoldToDip } from '../components/HoldToDip'
-import { useConsoleVoice, VoicePanel } from '../components/VoiceLink'
+import { CallPanel, useConsoleVoice } from '../components/VoiceLink'
 import { Mixer } from '../components/Mixer'
 import { SceneView } from '../components/SceneView'
 import { StageMap } from '../components/StageMap'
 import { StressRating } from '../components/StressRating'
 import { Teleprompter } from '../components/Teleprompter'
-import { Button, ErrorNote, PageHeader } from '../components/ui'
+import { Button, ErrorNote, Fold, PageHeader } from '../components/ui'
 import {
   FRACTIONATION_LINES,
   IMAGERY,
@@ -48,7 +48,7 @@ import { api } from '../lib/api'
 import { backdropLabel, loadBackdrop, saveBackdrop, type Backdrop } from '../lib/backdrop'
 import { bpmAt, glidePlan, rampTo, TARGET_BPM, type BreathMode, type BreathPlan } from '../lib/breath'
 import { firstName, mmss } from '../lib/format'
-import { openScreenWindow, screenSender, type ClientSignal, type ScreenState } from '../lib/screenChannel'
+import { screenSender, type ClientSignal, type ScreenState } from '../lib/screenChannel'
 import { SessionLog } from '../lib/sessionLog'
 import { BREATH_FOR_STAGE, DEPTH_BANDS, dial, LANG_NAME, STAGE_INFO, STAGES, stageForDepth, type Lang, type Stage } from '../lib/stages'
 import type { Client } from '../lib/types'
@@ -148,172 +148,54 @@ export function DescentPage() {
 
 /* ------------------------------------------------------------------ setup */
 
-/** One numbered part of the setup form. */
-function SetupStep({ n, title, aside, children }: { n: number; title: string; aside?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="rs-card p-6">
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <span className="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-[var(--strong-bg)] font-display text-sm text-lime">{n}</span>
-        <h2 className="rs-h2 mr-auto !text-[21px]">{title}</h2>
-        {aside}
-      </div>
-      <div className="space-y-5">{children}</div>
-    </section>
-  )
-}
-
 /** A segment in a pill-shaped choice group. */
 const choiceClass = (on: boolean) =>
   `rounded-full px-4 py-2 text-sm font-bold transition ${on ? 'bg-[var(--strong-bg)] text-[var(--strong-fg)] shadow-[var(--shadow-sm)]' : 'text-muted hover:text-ink'}`
 
+/** Setup in one card: who, how long, how stressed. The scene and everything else fold away. */
 function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (s: Setup) => Setup) => void; onStart: () => void }) {
   const set = (p: Partial<Setup>) => setSetup((s) => ({ ...s, ...p }))
   const durations = plan(setup.lengthMin)
   const [epoch] = useState(Date.now())
   const preview = useMemo(() => glidePlan(setup.bpm, setup.breathMode, epoch), [setup.bpm, setup.breathMode, epoch])
+  const extras = [
+    LANG_NAME[setup.lang],
+    setup.script ? SCRIPT_BY_KEY[setup.script].title : 'no script',
+    setup.breathOn ? `breath pacer ${setup.bpm} to ${TARGET_BPM} a minute` : 'no breath pacer',
+  ].join(' · ')
   return (
     <>
-      <PageHeader
-        eyebrow="Module 1"
-        title="Sensory Descent"
-        sub="Set up in under a minute. During the session the plan runs on autopilot, and you have four large buttons."
-      />
-      <div className="grid gap-8 lg:grid-cols-[1fr_420px]">
-        <div className="space-y-6">
-          <SetupStep n={1} title="The client and the plan">
+      <PageHeader eyebrow="Module 1" title="Sensory Descent" sub="Choose the client and the length, then start. The session runs on its own." />
+      <div className="grid gap-6 lg:grid-cols-[1fr_400px]">
+        <div className="space-y-4">
+          <section className="rs-card space-y-5 p-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <div className="rs-label">Client</div>
-                <ClientPicker
-                  value={setup.clientId}
-                  onChange={(id, c) => set({ clientId: id, client: c, lang: c?.language ?? setup.lang })}
-                />
+                <ClientPicker value={setup.clientId} onChange={(id, c) => set({ clientId: id, client: c, lang: c?.language ?? setup.lang })} />
               </div>
               <div>
-                <div className="rs-label">Language on the client screen</div>
-                <select className="rs-field" value={setup.lang} onChange={(e) => set({ lang: e.target.value as Lang })}>
-                  <option value="en">{LANG_NAME.en}</option>
-                  <option value="hi">{LANG_NAME.hi}</option>
-                </select>
+                <div className="rs-label">Length</div>
+                <div className="inline-flex flex-wrap gap-1 rounded-full bg-sand p-1">
+                  {LENGTHS.map((m) => (
+                    <button key={m} onClick={() => set({ lengthMin: m })} className={choiceClass(setup.lengthMin === m)}>
+                      {m} min
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
             <div>
-              <div className="rs-label">Before you start: {setup.client ? `${firstName(setup.client)}’s` : 'the client’s'} stress right now, 0 to 10</div>
+              <div className="rs-label">{setup.client ? `${firstName(setup.client)}’s` : 'The client’s'} stress right now, 0 to 10</div>
               <StressRating value={setup.stressBefore} onChange={(v) => set({ stressBefore: v })} lang={setup.lang} />
             </div>
             <div>
-              <div className="rs-label">Length</div>
-              <div className="inline-flex flex-wrap gap-1 rounded-full bg-sand p-1">
-                {LENGTHS.map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => set({ lengthMin: m })}
-                    className={choiceClass(setup.lengthMin === m)}
-                  >
-                    {m} min
-                  </button>
-                ))}
-              </div>
-              <div className="mt-4">
-                <StageMap durations={durations} current="alert" progress={0} />
-              </div>
-              <p className="mt-2 text-xs text-muted">
-                {STAGES.map((s) => `${STAGE_INFO[s].label} ${mmss(durations[s])}`).join(' · ')}. Depth dial: 0–3 Alert, 4–6 Relaxed, 7–10 Deep. The client never
-                sees brainwave names, only “Relaxing”, “Deeper” and so on.
-              </p>
+              <StageMap durations={durations} current="alert" progress={0} />
+              <p className="mt-2 text-xs text-muted">{STAGES.map((s) => `${STAGE_INFO[s].label} ${mmss(durations[s])}`).join(' · ')}</p>
             </div>
-            <div>
-              <div className="rs-label">Opening script (teleprompter)</div>
-              <select className="rs-field" value={setup.script} onChange={(e) => set({ script: e.target.value })}>
-                <option value="">None: I’ll improvise from the cue cards</option>
-                {(['induction', 'task', 'deepener'] as const).map((k) => (
-                  <optgroup key={k} label={SCRIPT_KIND_LABEL[k]}>
-                    {SCRIPTS.filter((s) => s.kind === k).map((s) => (
-                      <option key={s.key} value={s.key}>
-                        {s.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-              {setup.script && <p className="mt-1 text-xs text-muted">{SCRIPT_BY_KEY[setup.script].note} You can switch scripts during the session.</p>}
-              <label className="mt-3 flex items-start gap-2 text-sm">
-                <input type="checkbox" className="mt-0.5" checked={setup.speakAloud} onChange={(e) => set({ speakAloud: e.target.checked })} />
-                <span>
-                  Speak the quick lines aloud (text-to-speech)
-                  <span className="block text-xs text-muted">The computer reads the body prompts and quick lines, on the console and on the client’s screen. A first draft: listen before using it with a client.</span>
-                </span>
-              </label>
-            </div>
-          </SetupStep>
+          </section>
 
-          <SetupStep
-            n={2}
-            title="Breathing"
-            aside={
-              <label className="flex items-center gap-2 text-sm font-semibold">
-                <input type="checkbox" checked={setup.breathOn} onChange={(e) => set({ breathOn: e.target.checked })} />
-                Breath pacer on the client screen
-              </label>
-            }
-          >
-            {!setup.breathOn && <p className="text-sm text-muted">The pacer is off. Turn it on to guide the client’s breathing on their screen.</p>}
-            {setup.breathOn && (
-              <>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <div className="rs-label">The client’s breathing now</div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        min={4}
-                        max={24}
-                        className="rs-field w-24"
-                        value={setup.bpm}
-                        onChange={(e) => set({ bpm: Math.max(4, Math.min(24, Number(e.target.value) || 12)) })}
-                        aria-label="Breaths a minute"
-                      />
-                      <span className="text-sm text-muted">breaths a minute</span>
-                    </div>
-                    <p className="mt-1 text-xs text-muted">
-                      Count their breaths for 30 seconds and double it. The pacer starts there and glides to {TARGET_BPM} a minute over three minutes.
-                    </p>
-                  </div>
-                  <div>
-                    <div className="rs-label">Pattern</div>
-                    <div className="inline-flex gap-1 rounded-full bg-sand p-1">
-                      {(
-                        [
-                          ['even', 'Slow, even'],
-                          ['sigh', 'Cyclic sighing'],
-                        ] as [BreathMode, string][]
-                      ).map(([m, l]) => (
-                        <button
-                          key={m}
-                          onClick={() => set({ breathMode: m })}
-                          className={choiceClass(setup.breathMode === m)}
-                        >
-                          {l}
-                        </button>
-                      ))}
-                    </div>
-                    <p className="mt-1 text-xs text-muted">
-                      {setup.breathMode === 'sigh' ? 'A full in-breath, a short second sip of air, then a long out-breath.' : 'In-breath shorter than the out-breath.'}
-                    </p>
-                  </div>
-                </div>
-                <label className="flex items-start gap-2 text-sm">
-                  <input type="checkbox" className="mt-1" checked={setup.haptics} onChange={(e) => set({ haptics: e.target.checked })} />
-                  <span>
-                    Vibrate the client’s phone at each out-breath and with kinesthetic prompts
-                    <span className="block text-xs text-muted">Android phones only: iPhones and computers cannot vibrate from a web page, so they simply don’t.</span>
-                  </span>
-                </label>
-              </>
-            )}
-          </SetupStep>
-
-          <SetupStep n={3} title="What the client sees and hears">
+          <Fold title="Scene" aside={backdropLabel(setup.backdrop)}>
             <BackdropPicker
               backdrop={setup.backdrop}
               onBackdrop={(b) => {
@@ -323,7 +205,80 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
               scene={setup.scene}
               onScene={(scene) => set({ scene })}
             />
-          </SetupStep>
+          </Fold>
+
+          <Fold title="More options" aside={extras}>
+            <div className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <div className="rs-label">Language on the client screen</div>
+                  <select className="rs-field" value={setup.lang} onChange={(e) => set({ lang: e.target.value as Lang })}>
+                    <option value="en">{LANG_NAME.en}</option>
+                    <option value="hi">{LANG_NAME.hi}</option>
+                  </select>
+                </div>
+                <div>
+                  <div className="rs-label">Opening script (teleprompter)</div>
+                  <select className="rs-field" value={setup.script} onChange={(e) => set({ script: e.target.value })}>
+                    <option value="">None: I’ll use the cue cards</option>
+                    {(['induction', 'task', 'deepener'] as const).map((k) => (
+                      <optgroup key={k} label={SCRIPT_KIND_LABEL[k]}>
+                        {SCRIPTS.filter((s) => s.kind === k).map((s) => (
+                          <option key={s.key} value={s.key}>
+                            {s.title}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={setup.speakAloud} onChange={(e) => set({ speakAloud: e.target.checked })} />
+                Read the prompts aloud (text-to-speech)
+              </label>
+
+              <div className="space-y-3 border-t border-line pt-5">
+                <label className="flex items-center gap-2 text-sm font-semibold">
+                  <input type="checkbox" checked={setup.breathOn} onChange={(e) => set({ breathOn: e.target.checked })} />
+                  Breath pacer on the client screen
+                </label>
+                {setup.breathOn && (
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-3 pl-6 text-sm">
+                    <label className="flex items-center gap-2">
+                      Starts at
+                      <input
+                        type="number"
+                        min={4}
+                        max={24}
+                        className="rs-field !w-20"
+                        value={setup.bpm}
+                        onChange={(e) => set({ bpm: Math.max(4, Math.min(24, Number(e.target.value) || 12)) })}
+                        title={`The client's breaths a minute now (count 30 seconds, double it). The pacer glides to ${TARGET_BPM}.`}
+                      />
+                      a minute
+                    </label>
+                    <div className="inline-flex gap-1 rounded-full bg-sand p-1">
+                      {(
+                        [
+                          ['even', 'Slow, even'],
+                          ['sigh', 'Cyclic sighing'],
+                        ] as [BreathMode, string][]
+                      ).map(([m, l]) => (
+                        <button key={m} onClick={() => set({ breathMode: m })} className={choiceClass(setup.breathMode === m)}>
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={setup.haptics} onChange={(e) => set({ haptics: e.target.checked })} />
+                      Vibrate their phone (Android)
+                    </label>
+                  </div>
+                )}
+              </div>
+            </div>
+          </Fold>
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
@@ -341,31 +296,9 @@ function SetupView({ setup, setSetup, onStart }: { setup: Setup; setSetup: (f: (
                 </div>
               )}
             </div>
-            <div className="flex items-center justify-between gap-3 px-5 py-3.5 text-sm">
-              <span className="text-xs font-bold text-muted">Preview</span>
-              <span className="truncate font-semibold">{backdropLabel(setup.backdrop)}</span>
+            <div className="p-5">
+              <ClientScreenLink />
             </div>
-          </div>
-          <div className="rs-card space-y-4 p-5 text-sm">
-            <div className="rs-h2 !text-[19px]">The client’s screen</div>
-            <ul className="space-y-2.5 leading-relaxed text-ink/85">
-              <li className="flex gap-2.5">
-                <Monitor className="mt-0.5 h-4 w-4 flex-none text-muted" />
-                <span><b>In the room:</b> open the client screen on a second display or TV.</span>
-              </li>
-              <li className="flex gap-2.5">
-                <Smartphone className="mt-0.5 h-4 w-4 flex-none text-muted" />
-                <span>
-                  <b>On their own device:</b> send them the link below. The picture and sound play on their device and follow your console; they hear your voice on
-                  the call, can tap for “yes”, and press and hold to ask for a pause.
-                </span>
-              </li>
-              <li className="flex gap-2.5">
-                <Mic className="mt-0.5 h-4 w-4 flex-none text-muted" />
-                <span>Hold the speak button (or Space) while you talk, and the sound dips.</span>
-              </li>
-            </ul>
-            <ClientScreenLink />
           </div>
           <Button size="lg" className="w-full" onClick={onStart}>
             <Play className="h-5 w-5" /> Start session
@@ -890,6 +823,17 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
     push()
   }
 
+  /** A video call: both cameras and both microphones on (or off) together. */
+  const [inCall, setInCall] = useState(false)
+  const call = (on: boolean) => {
+    setInCall(on)
+    log.current.log('video call', { on })
+    setMic(on)
+    voice.setVideo(on)
+    setHear(on)
+    askCamera(on)
+  }
+
   /* ---------------------------------------------------------------- render */
 
   const inStage = r.elapsed - r.stageStart
@@ -909,6 +853,8 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
   const fixClock = r.pausedAt ?? nowMs
   const fixFaded = r.fixation?.fadeStart != null && fixClock - r.fixation.fadeStart > r.fixation.fadeS * 1000
 
+  const idleSenses = working ? SENSES.filter((k) => r.elapsed - r.senseLast[k.key] > SENSE_NUDGE_S) : []
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -922,23 +868,9 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
           className={`rounded-full px-3 py-1 text-sm font-semibold ${r.paused ? 'bg-danger text-white' : r.autopilot ? 'bg-lime text-[#0b0b0b]' : 'bg-sand text-muted'}`}
           title="The plan moves through the stages on its own"
         >
-          {r.paused
-            ? 'Paused'
-            : r.lift
-              ? 'Fractionation: holding'
-              : r.autopilot
-                ? `Autopilot · next stage in ${mmss(Math.max(0, stageDur - inStage))}`
-                : 'Autopilot off'}
+          {r.paused ? 'Paused' : r.lift ? 'Fractionation: holding' : r.autopilot ? `Next stage in ${mmss(Math.max(0, stageDur - inStage))}` : 'Autopilot off'}
         </span>
-        <span className={`flex items-center gap-1.5 text-sm ${screenOpen ? 'text-ok' : 'text-faint'}`}>
-          <span className={`h-2 w-2 rounded-full ${screenOpen ? 'bg-ok' : 'bg-faint'}`} />
-          {screenOpen ? 'Client screen open' : 'Client screen not open'}
-        </span>
-        {!screenOpen && (
-          <Button size="sm" variant="secondary" onClick={() => openScreenWindow()}>
-            <MonitorUp className="h-4 w-4" /> Open
-          </Button>
-        )}
+        <ScreenStatus open={screenOpen} />
         <ClientScreenLink compact />
         <Button size="sm" variant={r.paused ? 'primary' : 'quiet'} onClick={togglePause} disabled={r.grounding}>
           {r.paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />} {r.paused ? 'Resume' : 'Pause'}
@@ -953,9 +885,7 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border-2 border-alert bg-[#f3e6cc] px-5 py-4">
           <div>
             <div className="text-lg font-semibold">{r.pausedBySignal ? 'The client asked to pause' : 'Paused'}</div>
-            <div className="text-sm text-muted">
-              Video, nature sound, breath circle and teleprompter are held on every screen{r.pausedBySignal ? '. Check in with them, then resume.' : '.'}
-            </div>
+            <div className="text-sm text-muted">Everything is held on every screen{r.pausedBySignal ? '. Check in with them, then resume.' : '.'}</div>
           </div>
           <Button onClick={togglePause}>
             <Play className="h-4 w-4" /> Resume
@@ -986,23 +916,16 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
               <li key={l}>{l}</li>
             ))}
           </ol>
-          <p className="mt-2 text-sm text-muted">Sound and picture have brightened and the birdsong is back. The client screen shows a calm “coming back” message.</p>
         </div>
       )}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <BigButton onClick={deeper} disabled={stage === 'return'} color="var(--color-deep)" icon={<ChevronsDown className="h-8 w-8" />} label="Deeper" sub="Dial +0.8" />
-            <BigButton
-              onClick={nextStage}
-              color="var(--color-relaxed)"
-              icon={<SkipForward className="h-8 w-8" />}
-              label={r.stageIdx < 3 ? 'Next stage' : 'Finish'}
-              sub={r.stageIdx < 3 ? `to ${STAGE_INFO[STAGES[r.stageIdx + 1]].label}` : 'end the session'}
-            />
-            <BigButton onClick={bodyPrompt} color="var(--color-alert)" icon={<Hand className="h-8 w-8" />} label="Body prompt" sub="a line to say" />
-            <BigButton onClick={ground} disabled={r.grounding} color="var(--color-danger)" icon={<LifeBuoy className="h-8 w-8" />} label="Ground / Stop" sub="one-press safety exit" />
+            <BigButton onClick={deeper} disabled={stage === 'return'} color="var(--color-deep)" icon={<ChevronsDown className="h-8 w-8" />} label="Deeper" />
+            <BigButton onClick={nextStage} color="var(--color-relaxed)" icon={<SkipForward className="h-8 w-8" />} label={r.stageIdx < 3 ? `Next: ${STAGE_INFO[STAGES[r.stageIdx + 1]].label}` : 'Finish'} />
+            <BigButton onClick={bodyPrompt} color="var(--color-alert)" icon={<Hand className="h-8 w-8" />} label="Body prompt" />
+            <BigButton onClick={ground} disabled={r.grounding} color="var(--color-danger)" icon={<LifeBuoy className="h-8 w-8" />} label="Ground / Stop" />
           </div>
           <HoldToDip onChange={setDip} className="w-full py-4 text-lg" />
 
@@ -1022,37 +945,35 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
             </div>
           )}
 
-          {/* Quick tools */}
-          <div className="rs-card space-y-5 p-5">
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={fractionate} disabled={!working || !!r.lift || r.paused}>
-                <Repeat className="h-4 w-4" />
-                {r.lift ? `Brightened · deeper in ${Math.max(0, Math.ceil((r.lift.until - (r.pausedAt ?? nowMs)) / 1000))} s` : 'Fractionate'}
-              </Button>
-              <Button variant="secondary" onClick={signalSeen}>
-                <ThumbsUp className="h-4 w-4" /> Signal received
-              </Button>
-              <span className="self-center text-xs text-muted">
-                Fractionation brightens the scene for {LIFT_S} s, then takes it {dial(LIFT_GAIN)} deeper. Cycles so far: {r.counts.fraction}.
-              </span>
-            </div>
-
-            <div>
-              <div className="rs-label">Kinesthetic{r.haptics ? ' · pulses the client’s phone (Android)' : ''}</div>
+          <Fold
+            title="More prompts"
+            aside={idleSenses.length ? <span className="text-alert">{idleSenses.map((k) => k.label).join(', ')}: not used for a while</span> : stage === 'deep' ? 'Imagery is open' : undefined}
+          >
+            <div className="space-y-5">
               <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={fractionate} disabled={!working || !!r.lift || r.paused} title={`Brightens the scene for ${LIFT_S} s, then takes it ${dial(LIFT_GAIN)} deeper`}>
+                  <Repeat className="h-4 w-4" />
+                  {r.lift ? `Deeper in ${Math.max(0, Math.ceil((r.lift.until - (r.pausedAt ?? nowMs)) / 1000))} s` : 'Fractionate'}
+                </Button>
+                <Button variant="secondary" onClick={signalSeen} title="You saw a finger signal in the room">
+                  <ThumbsUp className="h-4 w-4" /> Signal seen
+                </Button>
+                {!r.fixation || fixFaded ? (
+                  <Button variant="secondary" onClick={() => setFixation('show')} disabled={r.grounding} title="A soft point above eye level on the client screen">
+                    <Eye className="h-4 w-4" /> Eye-fixation point
+                  </Button>
+                ) : null}
+              </div>
+              <PromptRow label="Kinesthetic">
                 {KINESTHETIC.map((k) => (
                   <Button key={k.key} size="sm" variant="quiet" onClick={() => kinesthetic(k)}>
                     {k.label}
                   </Button>
                 ))}
-              </div>
-            </div>
-
-            <div>
-              <div className="rs-label">Senses</div>
-              <div className="flex flex-wrap gap-2">
+              </PromptRow>
+              <PromptRow label="Senses">
                 {SENSES.map((k) => {
-                  const idle = working && r.elapsed - r.senseLast[k.key] > SENSE_NUDGE_S
+                  const idle = idleSenses.includes(k)
                   return (
                     <button
                       key={k.key}
@@ -1061,46 +982,38 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
                       title={idle ? 'Not used for 5 minutes' : undefined}
                     >
                       {k.label}
-                      {idle && <span className="ml-1.5 font-normal text-muted">· not used for {Math.floor((r.elapsed - r.senseLast[k.key]) / 60)} min</span>}
                     </button>
                   )
                 })}
-              </div>
-            </div>
-
-            <div>
-              <div className="rs-label">
-                Subconscious window {stage === 'deep' ? <span className="ml-1 rounded-full bg-deep px-2 py-0.5 text-white">open: Deep</span> : '· opens at Deep (7 or more)'}
-              </div>
-              <div className="flex flex-wrap gap-2">
+              </PromptRow>
+              <PromptRow label={stage === 'deep' ? 'Imagery · open now' : 'Imagery · best at Deep'}>
                 {IMAGERY.map((k) => (
                   <button
                     key={k.key}
                     onClick={() => imagery(k)}
                     disabled={r.grounding}
                     className={`h-9 rounded-full border px-4 text-[12.5px] font-bold transition disabled:opacity-40 ${
-                      stage === 'deep' ? 'border-deep bg-[#e0e3f3] text-deep shadow-[0_0_0_3px_rgba(61,74,138,0.12)] hover:bg-deep hover:text-white' : 'border-line bg-surface text-muted'
+                      stage === 'deep' ? 'border-deep bg-[#e0e3f3] text-deep hover:bg-deep hover:text-white' : 'border-line bg-surface text-muted'
                     }`}
                   >
                     {k.label}
                   </button>
                 ))}
-              </div>
-              {r.imageryEarly > nowMs && (
-                <p className="mt-2 text-xs text-muted">Noted: used before Deep (dial {dial(shown)}). Imagery usually lands better at 7 or more.</p>
-              )}
+              </PromptRow>
             </div>
-          </div>
+          </Fold>
 
-          <Teleprompter
-            initial={setup.script}
-            running={!r.paused && !r.grounding}
-            onScript={onScript}
-            onFinish={(sc) => log.current.log('script-end', { key: sc.key, title: sc.title })}
-          />
-          <details open className="rs-card p-5">
-            <summary className="cursor-pointer font-semibold">Advanced</summary>
-            <div className="mt-5 grid gap-8 2xl:grid-cols-2">
+          <Fold title="Teleprompter" open={!!setup.script}>
+            <Teleprompter
+              initial={setup.script}
+              running={!r.paused && !r.grounding}
+              onScript={onScript}
+              onFinish={(sc) => log.current.log('script-end', { key: sc.key, title: sc.title })}
+            />
+          </Fold>
+
+          <Fold title="Advanced" aside="autopilot, depth, breathing, sound, scene">
+            <div className="grid gap-8 2xl:grid-cols-2">
               <div className="space-y-5">
                 <label className="flex items-center gap-2 text-sm">
                   <input
@@ -1137,15 +1050,10 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
                     className="w-full accent-[#0b0b0b]"
                     aria-label="Depth dial"
                   />
-                  <div className="flex justify-between text-xs text-faint">
-                    {Array.from({ length: 11 }, (_, i) => (
-                      <span key={i}>{i}</span>
-                    ))}
-                  </div>
                   <div className="flex justify-between text-xs text-muted">
-                    <span>Alert (beta)</span>
-                    <span>Relaxed (alpha)</span>
-                    <span>Deep (theta)</span>
+                    <span>Alert 0–3</span>
+                    <span>Relaxed 4–6</span>
+                    <span>Deep 7–10</span>
                   </div>
                 </div>
                 <div className="space-y-2">
@@ -1213,9 +1121,6 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
                     }}
                   />
                 </div>
-                <Button variant="secondary" onClick={() => finish('ended early')}>
-                  End session now
-                </Button>
               </div>
               <BackdropPicker
                 backdrop={r.backdrop}
@@ -1237,12 +1142,13 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
                 }}
               />
             </div>
-          </details>
+          </Fold>
         </div>
 
         <div className="space-y-4">
-          <ClientCameraPanel camera={camera} onAsk={askCamera} />
+          <CallPanel voice={voice} camera={camera} inCall={inCall} onCall={call} onMic={setMic} onHear={setHear} onCamera={askCamera} onSpeak={speakToClient} speakLang={voiceLanguageFor(lang)} />
 
+          {/* What the client sees, with the depth dial on it. */}
           <div className="rs-card overflow-hidden">
             <div className="relative aspect-video">
               <SceneView
@@ -1265,75 +1171,44 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
                   style={{ opacity: r.fixation.fadeStart === null ? 1 : Math.max(0, 1 - (fixClock - r.fixation.fadeStart) / (r.fixation.fadeS * 1000)) }}
                 />
               )}
+              <div className="absolute right-2 top-2 rounded-full bg-black/55 px-3 py-1 font-display text-lg leading-none text-white tabular-nums" title="Depth dial: a target, not a measurement">
+                {dial(shown)} <span className="text-xs text-white/60">/ 10</span>
+              </div>
               <div className="absolute bottom-2 left-3 rounded-md bg-black/40 px-2 py-0.5 text-xs text-white">
                 Client sees: “{r.paused && !r.grounding ? (lang === 'hi' ? 'एक पल का विराम' : 'Resting for a moment') : STAGE_INFO[stage].client[lang]}”
               </div>
             </div>
-          </div>
-
-          <VoicePanel voice={voice} onMic={setMic} onHear={setHear} onSpeak={speakToClient} speakLang={voiceLanguageFor(lang)} />
-
-          <div className="rs-card p-4">
-            <div className="mb-1 flex items-baseline justify-between">
-              <span className="rs-label">Depth dial</span>
-              <span className="font-display text-[28px] leading-none tabular-nums">
-                {dial(shown)} <span className="text-sm text-faint">/ 10</span>
-              </span>
-            </div>
-            <div className="h-2.5 overflow-hidden rounded-full bg-line">
+            <div className="h-1.5 bg-line">
               <div className="h-full transition-[width] duration-300" style={{ width: `${shown}%`, background: STAGE_INFO[stage].color }} />
             </div>
-            <div className="mt-1 flex justify-between text-[11px] text-faint">
-              <span>Alert 0–3</span>
-              <span>Relaxed 4–6</span>
-              <span>Deep 7–10</span>
-            </div>
-            <div className="mt-2 text-xs text-muted">
-              {STAGE_INFO[stage].wave} (dial {STAGE_INFO[stage].dial}). A target, not a measurement: there is no EEG in this version.
-            </div>
             {r.breathOn && (
-              <div className="mt-3 border-t border-line pt-3 text-sm">
-                Breath pacer: <b className="tabular-nums">{bpmNow.toFixed(1)}</b> a minute
+              <div className="px-4 py-2.5 text-xs text-muted">
+                Breath pacer <b className="text-ink tabular-nums">{bpmNow.toFixed(1)}</b> a minute
                 {Math.abs(bpmNow - TARGET_BPM) > 0.2 && stage !== 'return' ? ` → ${TARGET_BPM}` : ''}
                 {r.breathPlan.mode === 'sigh' ? ' · cyclic sighing' : ''}
-                {r.haptics ? ' · vibrates on Android' : ''}
               </div>
             )}
           </div>
 
-          <div className="rs-card space-y-3 p-4">
-            <div className="flex items-center justify-between">
-              <span className="rs-label mb-0">Eye-fixation point</span>
-              <span className="text-xs text-muted">{!r.fixation ? 'off' : r.fixation.fadeStart === null ? 'showing' : fixFaded ? 'faded' : 'fading'}</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {!r.fixation || fixFaded ? (
-                <Button size="sm" variant="quiet" onClick={() => setFixation('show')} disabled={r.grounding}>
-                  <Eye className="h-4 w-4" /> Show point
+          {r.fixation && !fixFaded && (
+            <div className="rs-card flex flex-wrap items-center gap-2 p-4">
+              <span className="rs-label mb-0 mr-auto">Eye-fixation point · {r.fixation.fadeStart === null ? 'showing' : 'fading'}</span>
+              {r.fixation.fadeStart === null && (
+                <Button size="sm" variant="secondary" onClick={() => setFixation('fade')}>
+                  Eyelids heavy: fade it
                 </Button>
-              ) : (
-                <>
-                  {r.fixation.fadeStart === null && (
-                    <Button size="sm" variant="secondary" onClick={() => setFixation('fade')}>
-                      Eyelids heavy: fade it ({FIX_FADE_S} s)
-                    </Button>
-                  )}
-                  <Button size="sm" variant="quiet" onClick={() => setFixation('hide')}>
-                    <EyeOff className="h-4 w-4" /> Hide
-                  </Button>
-                </>
               )}
+              <Button size="sm" variant="quiet" onClick={() => setFixation('hide')}>
+                <EyeOff className="h-4 w-4" /> Hide
+              </Button>
             </div>
-            <p className="text-xs text-muted">A soft glowing point above eye level on the client screen.</p>
-          </div>
+          )}
 
-          <div className="rs-card p-4">
-            <div className="rs-label">Client signals</div>
-            {r.signals.length === 0 ? (
-              <p className="text-sm text-muted">
-                On their own device the client taps for “yes” and presses and holds to ask for a pause. In the room, press “Signal received” when you see a finger signal.
-              </p>
-            ) : (
+          
+
+          {r.signals.length > 0 && (
+            <div className="rs-card p-4">
+              <div className="rs-label">Client signals</div>
               <ul className="space-y-1 text-sm">
                 {r.signals.map((x) => (
                   <li key={`${x.at}-${x.sig}`} className="flex justify-between">
@@ -1344,40 +1219,33 @@ function LiveConsole({ setup, onEnd }: { setup: Setup; onEnd: (log: SessionLog, 
                   </li>
                 ))}
               </ul>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
-
     </div>
   )
 }
 
-function BigButton({
-  onClick,
-  disabled,
-  color,
-  icon,
-  label,
-  sub,
-}: {
-  onClick: () => void
-  disabled?: boolean
-  color: string
-  icon: React.ReactNode
-  label: string
-  sub: string
-}) {
+function PromptRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div className="rs-label">{label}</div>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  )
+}
+
+function BigButton({ onClick, disabled, color, icon, label }: { onClick: () => void; disabled?: boolean; color: string; icon: React.ReactNode; label: string }) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className="flex min-h-36 flex-col items-center justify-center gap-2 rounded-[22px] border-2 bg-surface p-4 text-center shadow-[var(--shadow-card)] transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] active:translate-y-0 disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+      className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-[22px] border-2 bg-surface p-4 text-center shadow-[var(--shadow-card)] transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] active:translate-y-0 disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-none"
       style={{ borderColor: color, color }}
     >
       {icon}
-      <span className="font-display text-[26px] leading-tight">{label}</span>
-      <span className="text-sm text-muted">{sub}</span>
+      <span className="font-display text-[24px] leading-tight">{label}</span>
     </button>
   )
 }

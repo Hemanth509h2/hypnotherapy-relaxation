@@ -57,8 +57,15 @@ This follows the review's "Recommended first version".
     off any time. All of it is WebRTC, peer to peer; the relay only carries the
     setup messages (kind `voice`). Nothing is recorded. Pausing a journey
     silences the recordings but not the mic. Use headphones on the console, and
-    leave the mic off when the session is on Zoom or Meet. Like the camera, a few
-    strict networks cannot connect without a TURN server; the panel says so.
+    leave the mic off when the session is on Zoom or Meet.
+  - **Different networks (TURN relay).** Two devices on different routers, mobile
+    data or office Wi-Fi often cannot connect directly, so video and voice would
+    only work on one network. With a Cloudflare Realtime TURN key, `/api/ice` hands
+    each device short-lived relay credentials and the call relays through
+    Cloudflare when needed. Create the key in the Cloudflare dashboard (Realtime →
+    TURN Server → Create), then in `server/` run `npx wrangler secret put
+    TURN_KEY_ID` and `npx wrangler secret put TURN_KEY_API_TOKEN`. Without a key
+    the app falls back to STUN only; `/api/ice` reports `"relay": false`.
   - All screens play the video on one shared timeline, so two devices in a room
     don't echo: each device lines its clock up with the server (`/api/time`) and
     nudges its playback speed by a few percent to stay within about 30 ms.

@@ -2,19 +2,19 @@
    background sound), block by block. Cue cards by default; the full-script teleprompter is
    optional. A block that is not recorded yet is spoken live: its card shows,
    and you press "Done" to carry on. */
-import { FileText, Film, LifeBuoy, Mic, MonitorUp, Pause, Play, SkipBack, SkipForward, Square, StickyNote, Volume2 } from 'lucide-react'
+import { Film, LifeBuoy, Mic, MonitorUp, Pause, Play, SkipBack, SkipForward, Square, Volume2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { Ambient, sceneLevels } from '../audio/ambient'
 import { liveContext, playBuffer, recordedVoiceTrack } from '../audio/live'
 import { AfterSession } from '../components/AfterSession'
-import { ClientCameraPanel, useConsoleCamera } from '../components/ClientCamera'
+import { useConsoleCamera } from '../components/ClientCamera'
 import { HoldToDip } from '../components/HoldToDip'
-import { useConsoleVoice, VoicePanel } from '../components/VoiceLink'
+import { CallPanel, useConsoleVoice } from '../components/VoiceLink'
 import { StageMap } from '../components/StageMap'
 import { StressRating } from '../components/StressRating'
-import { ClientScreenLink } from '../components/ClientScreenLink'
-import { Button, ErrorNote, PageHeader, Pill, Spinner } from '../components/ui'
+import { ClientScreenLink, ScreenStatus } from '../components/ClientScreenLink'
+import { Button, ErrorNote, Fold, PageHeader, Pill, Spinner } from '../components/ui'
 import { GROUNDING_SCRIPT, fillScript, type BlockDef } from '../data/protocols'
 import { api, fetchAudio } from '../lib/api'
 import { backdropLabel, loadBackdrop, type Backdrop } from '../lib/backdrop'
@@ -106,45 +106,39 @@ export function JourneyRunPage() {
           <div className="rs-label">Before you start: {client ? `${firstName(client)}’s` : 'the client’s'} stress right now, 0 to 10</div>
           <StressRating value={stressBefore} onChange={setStressBefore} lang={lang} />
         </div>
-        <div className="rs-well p-4 text-sm leading-relaxed">
-          {recorded === journey.plan.blocks.length ? (
-            <p>Every block is recorded: the journey plays on its own. You can watch the client, hold the speak button to add a word, or ground at any time.</p>
-          ) : (
-            <p>
-              {recorded} of {journey.plan.blocks.length} blocks play from your recordings. For the other {journey.plan.blocks.length - recorded}, the cue card appears and you speak live, then press “Done”.
-            </p>
-          )}
+        <p className="text-sm text-muted">
+          {recorded === journey.plan.blocks.length
+            ? 'Every step is recorded, so the journey plays on its own.'
+            : `${recorded} of ${journey.plan.blocks.length} steps are recorded. For the others you speak live (or let the computer read them), then press “Done”.`}
+        </p>
+        <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} />
+            Read unrecorded steps aloud in
+          </label>
+          <select
+            aria-label="Language the steps are read in"
+            className="rs-field !w-auto"
+            value={stepLang}
+            disabled={!readAloud}
+            onChange={(e) => setStepLang(e.target.value as VoiceLanguage)}
+          >
+            {VOICE_LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.label}{l.label !== l.english ? ` (${l.english})` : ''}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="text-muted">Client screen: {backdropLabel(backdrop)}</span>
-          <Button size="sm" variant="secondary" onClick={() => openScreenWindow()}>
-            <MonitorUp className="h-4 w-4" /> Open client screen
-          </Button>
-          <ClientScreenLink compact />
-        </div>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5" checked={readAloud} onChange={(e) => setReadAloud(e.target.checked)} />
-          <span>
-            Read the steps you haven’t recorded aloud (text-to-speech)
-            <span className="block text-xs text-muted">
-              Spoken once when the step starts, on the console and on the client’s own device.
-              {withVideo > 0 && ` ${withVideo} steps also show their own silent video clip on a loop.`}
-            </span>
-          </span>
-        </label>
-        {readAloud && (
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <label className="rs-label !mb-0" htmlFor="sl">Read the steps in</label>
-            <select id="sl" className="rs-field !w-auto" value={stepLang} onChange={(e) => setStepLang(e.target.value as VoiceLanguage)}>
-              {VOICE_LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.label}{l.label !== l.english ? ` (${l.english})` : ''}
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-muted">You can change it during the session too.</span>
+          <span className="mr-auto text-muted">Client screen: {backdropLabel(backdrop)}{withVideo > 0 ? ` · ${withVideo} steps have their own clip` : ''}</span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="secondary" onClick={() => openScreenWindow()}>
+              <MonitorUp className="h-4 w-4" /> Open client screen
+            </Button>
+            <ClientScreenLink compact />
           </div>
-        )}
+        </div>
         <Button size="lg" className="w-full" onClick={() => setPhase('live')}>
           <Play className="h-5 w-5" /> Start the journey
         </Button>
@@ -232,6 +226,16 @@ function LivePlayer({
     push()
   }
 
+  /** A video call: both cameras and both microphones on (or off) together. */
+  const [inCall, setInCall] = useState(false)
+  const call = (on: boolean) => {
+    setInCall(on)
+    log.current.log('video call', { on })
+    setMic(on)
+    voice.setVideo(on)
+    setHear(on)
+    askCamera(on)
+  }
   const vars = { name: client ? firstName(client) : undefined, safePlace: client?.safe_place }
   const cur: BlockDef | undefined = blockDef(blocks[idx])
   const next: BlockDef | undefined = blockDef(blocks[idx + 1])
@@ -552,31 +556,8 @@ function LivePlayer({
           <div className="text-sm text-muted">{journey.title}</div>
           <div className="font-display text-[40px] leading-none tabular-nums">{mmss(elapsed)}</div>
         </div>
-        <span className={`flex items-center gap-1.5 text-sm ${screenOpen ? 'text-ok' : 'text-faint'}`}>
-          <span className={`h-2 w-2 rounded-full ${screenOpen ? 'bg-ok' : 'bg-faint'}`} />
-          {screenOpen ? 'Client screen open' : 'Client screen not open'}
-        </span>
-        {!screenOpen && (
-          <Button size="sm" variant="secondary" onClick={() => openScreenWindow()}>
-            <MonitorUp className="h-4 w-4" /> Open
-          </Button>
-        )}
+        <ScreenStatus open={screenOpen} />
         <ClientScreenLink compact />
-        <Button size="sm" variant="quiet" onClick={() => setPrompter(!prompter)}>
-          {prompter ? <StickyNote className="h-4 w-4" /> : <FileText className="h-4 w-4" />} {prompter ? 'Cue cards' : 'Teleprompter'}
-        </Button>
-        <label className="flex items-center gap-1.5 text-sm text-muted">
-          <input
-            type="checkbox"
-            checked={breathOn}
-            onChange={(e) => {
-              setBreathOn(e.target.checked)
-              live.current.breathOn = e.target.checked
-              push()
-            }}
-          />
-          Breath pacer
-        </label>
         <Button size="sm" variant="danger" onClick={() => confirmStop() && finish('stopped')}>
           <Square className="h-3.5 w-3.5" fill="currentColor" /> Stop session
         </Button>
@@ -625,7 +606,7 @@ function LivePlayer({
             </div>
             <h2 className="mb-3 font-display text-[30px] leading-tight">{cur?.title}</h2>
             {cur && (prompter ? (
-              <p className={`max-h-[50vh] overflow-y-auto text-2xl leading-relaxed ${lang === 'hi' ? 'hi' : ''}`}>{fillScript(cur.script[lang], vars)}</p>
+              <p className={`max-h-[50vh] overflow-y-auto text-2xl leading-relaxed ${lang === 'hi' ? 'hi' : ''}`}>{readAloud ? spokenText(cur, stepLang, lang, vars).text : fillScript(cur.script[lang], vars)}</p>
             ) : (
               <ul className={`space-y-2 text-2xl ${lang === 'hi' ? 'hi' : ''}`}>
                 {cur.cue[lang].map((c) => (
@@ -633,31 +614,6 @@ function LivePlayer({
                 ))}
               </ul>
             ))}
-            {cur && readAloud && (
-              <div className="mt-5 rounded-2xl bg-sand p-4 text-sm">
-                <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <span className="font-bold">Read aloud in</span>
-                  <select
-                    aria-label="Language the steps are read in"
-                    className="rs-field !min-h-0 !w-auto !py-1.5 !text-sm"
-                    value={stepLang}
-                    onChange={(e) => setStepLang(e.target.value as VoiceLanguage)}
-                  >
-                    {VOICE_LANGUAGES.map((l) => (
-                      <option key={l.code} value={l.code}>
-                        {l.label}
-                      </option>
-                    ))}
-                  </select>
-                  {!recs.get(recKey(blocks[idx].key, lang)) && (
-                    <Button size="sm" variant="secondary" onClick={() => readNow()}>
-                      <Volume2 className="h-3.5 w-3.5" /> Read again
-                    </Button>
-                  )}
-                </div>
-                <p className="leading-relaxed text-muted">{spokenText(cur, stepLang, lang, vars).text}</p>
-              </div>
-            )}
             {status === 'live' && (
               <Button size="lg" className="mt-6" onClick={() => liveDone.current()}>
                 Done, carry on
@@ -668,20 +624,55 @@ function LivePlayer({
                 Shorten the quiet
               </button>
             )}
-            {next && (
-              <div className="mt-6 border-t border-line pt-4 text-sm text-muted">
-                Next: <b className="text-ink">{next.title}</b>
+            <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4 text-sm">
+              <span className="mr-auto text-muted">{next ? <>Next: <b className="text-ink">{next.title}</b></> : 'Last step'}</span>
+              <div className="inline-flex gap-1 rounded-full bg-sand p-1" role="group" aria-label="What to show">
+                {([[false, 'Cue cards'], [true, 'Full script']] as const).map(([v, l]) => (
+                  <button key={l} onClick={() => setPrompter(v)} className={`rounded-full px-3 py-1 text-xs font-bold transition ${prompter === v ? 'bg-[var(--strong-bg)] text-[var(--strong-fg)]' : 'text-muted hover:text-ink'}`}>
+                    {l}
+                  </button>
+                ))}
               </div>
-            )}
+              <label className="flex items-center gap-1.5 text-muted">
+                <input
+                  type="checkbox"
+                  checked={breathOn}
+                  onChange={(e) => {
+                    setBreathOn(e.target.checked)
+                    live.current.breathOn = e.target.checked
+                    push()
+                  }}
+                />
+                Breath pacer
+              </label>
+              {readAloud && (
+                <span className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Language the steps are read in"
+                    title="Language the steps are read in"
+                    className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold"
+                    value={stepLang}
+                    onChange={(e) => setStepLang(e.target.value as VoiceLanguage)}
+                  >
+                    {VOICE_LANGUAGES.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.label}
+                      </option>
+                    ))}
+                  </select>
+                  {cur && !recs.get(recKey(blocks[idx].key, lang)) && (
+                    <Button size="sm" variant="quiet" onClick={() => readNow()}>
+                      <Volume2 className="h-3.5 w-3.5" /> Read again
+                    </Button>
+                  )}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Every step: click one to go straight to it (its clip and voice start again). */}
-          <div className="rs-card p-3">
-            <div className="flex items-baseline justify-between px-3 pb-2 pt-2">
-              <h3 className="rs-h2 !text-[19px]">All steps</h3>
-              <span className="text-xs font-semibold text-muted">Click a step to play it</span>
-            </div>
-            <ol className="max-h-[420px] space-y-0.5 overflow-y-auto pr-1">
+          <Fold title="All steps" aside={`Step ${idx + 1} of ${blocks.length} · click one to play it`}>
+            <ol className="-mx-2 max-h-[420px] space-y-0.5 overflow-y-auto pr-1">
               {blocks.map((b, i) => {
                 const d = blockDef(b)!
                 const on = i === idx
@@ -706,11 +697,10 @@ function LivePlayer({
                 )
               })}
             </ol>
-          </div>
+          </Fold>
           </div>
 
           <div className="space-y-3">
-            <ClientCameraPanel camera={camera} onAsk={askCamera} />
             <div className="grid grid-cols-3 gap-2">
               <Button variant="secondary" onClick={() => jump(idx - 1)} disabled={idx === 0} title="Previous block">
                 <SkipBack className="h-4 w-4" />
@@ -731,10 +721,7 @@ function LivePlayer({
               <span className="text-xl font-semibold">Ground / Stop</span>
               <span className="text-sm text-muted">one-press safety exit</span>
             </button>
-            <Button variant="ghost" className="w-full" onClick={() => finish('ended early')}>
-              End session now
-            </Button>
-            <VoicePanel voice={voice} onMic={setMic} onHear={setHear} onSpeak={speakToClient} speakLang={voiceLanguageFor(lang)} />
+            <CallPanel voice={voice} camera={camera} inCall={inCall} onCall={call} onMic={setMic} onHear={setHear} onCamera={askCamera} onSpeak={speakToClient} speakLang={voiceLanguageFor(lang)} />
           </div>
         </div>
       )}

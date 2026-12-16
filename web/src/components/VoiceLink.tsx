@@ -1,4 +1,5 @@
-import { Ear, EarOff, Mic, MicOff, Send, Video, VideoOff } from 'lucide-react'
+import { ChevronDown, Ear, EarOff, Mic, MicOff, PhoneOff, Send, Video, VideoOff } from 'lucide-react'
+import { CAMERA_TEXT, type ConsoleCameraState } from './ClientCamera'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { recordedVoiceTrack } from '../audio/live'
 import { randomId } from '../lib/camera'
@@ -94,7 +95,8 @@ const MIC_TEXT: Record<MicStatus, string> = {
   error: 'The microphone could not start on this computer.',
 }
 
-function SelfView({ stream }: { stream: MediaStream | null }) {
+/** A video element showing a live stream (muted: the sound travels separately). */
+function StreamVideo({ stream, className }: { stream: MediaStream | null; className: string }) {
   const ref = useRef<HTMLVideoElement>(null)
   useEffect(() => {
     const v = ref.current
@@ -102,99 +104,144 @@ function SelfView({ stream }: { stream: MediaStream | null }) {
     v.srcObject = stream
     if (stream) void v.play().catch(() => {})
   }, [stream])
-  if (!stream) return null
-  return (
-    <div className="mt-2 overflow-hidden rounded-[16px] bg-black">
-      <video ref={ref} autoPlay playsInline muted className="aspect-video w-full -scale-x-100 object-cover" />
-    </div>
-  )
+  return <video ref={ref} autoPlay playsInline muted className={className} />
 }
 
-export function VoicePanel({ voice, onMic, onHear, onSpeak, speakLang = 'en-IN' }: { voice: ConsoleVoiceState; onMic: (on: boolean) => void; onHear: (on: boolean) => void; onSpeak?: (text: string, lang: VoiceLanguage) => void; speakLang?: VoiceLanguage }) {
+const CAM_SIZES = { S: 'aspect-[16/9]', M: 'aspect-[4/3]', L: 'aspect-[3/4]' } as const
+type CamSize = keyof typeof CAM_SIZES
+
+/** The video call in one card: the client on camera (with you in the corner), one
+    button to start or end the call, and each part's own switch folded away. Every
+    part shows whether it is on. Nothing is recorded. */
+export function CallPanel({
+  voice,
+  camera,
+  inCall,
+  onCall,
+  onMic,
+  onHear,
+  onCamera,
+  onSpeak,
+  speakLang = 'en-IN',
+}: {
+  voice: ConsoleVoiceState
+  camera: ConsoleCameraState
+  inCall: boolean
+  onCall: (on: boolean) => void
+  onMic: (on: boolean) => void
+  onHear: (on: boolean) => void
+  onCamera: (on: boolean) => void
+  onSpeak?: (text: string, lang: VoiceLanguage) => void
+  speakLang?: VoiceLanguage
+}) {
   const { links, mic, hear } = voice
   const micOn = mic === 'on'
-  const linkText = links.connected
-    ? `The client’s device is connected${links.connected > 1 ? ` (${links.connected} devices)` : ''}.`
+  const [size, setSize] = useState<CamSize>('M')
+  const device = links.connected
+    ? 'connected'
     : links.connecting
-      ? 'Connecting to the client’s device…'
+      ? 'connecting…'
       : links.failed
-        ? 'The sound could not reach the client’s device. Some networks block it: try another network or a phone hotspot.'
-        : 'Waiting for the client to open the screen link on their own device and tap “Tap to begin”.'
+        ? 'could not connect'
+        : 'not open yet'
+  // What needs the therapist's attention, if anything.
+  const note = links.failed
+    ? 'The client’s device could not connect. Try another network or a phone hotspot.'
+    : !links.connected && !links.connecting
+      ? 'The client opens the client link on their own phone or computer and taps “Tap to begin”.'
+      : MIC_TEXT[mic] || (camera.want && !camera.stream ? CAMERA_TEXT[camera.status] : '') || ''
+  const chips: [string, boolean][] = [
+    [`Client’s device ${device}`, links.connected > 0],
+    [micOn ? 'Your mic on' : 'Your mic off', micOn],
+    [voice.videoOn ? 'Your camera on' : 'Your camera off', voice.videoOn],
+    [camera.status === 'live' ? 'Client camera live' : 'Client camera off', camera.status === 'live'],
+    [hear && links.clientMics > 0 ? 'You hear the client' : 'Client’s mic off', hear && links.clientMics > 0],
+  ]
+  const row = 'flex items-center justify-between gap-2 text-sm'
+  const btn = 'shrink-0 whitespace-nowrap'
+
   return (
-    <div className="rs-card p-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="rs-label mb-0 min-w-0">
-          Your voice on the client’s device{' '}
-          {links.connected > 0 && <span className="ml-1 rounded-full bg-ok px-2 py-0.5 text-white">connected</span>}
-        </span>
-        {micOn ? (
-          <Button size="sm" className="shrink-0 whitespace-nowrap" variant="secondary" onClick={() => onMic(false)}>
-            <Mic className="h-4 w-4" /> Mic on: turn off
+    <div className="rs-card overflow-hidden">
+      {camera.stream || voice.videoOn ? (
+        <div className={`relative ${CAM_SIZES[size]} bg-black`}>
+          {/* The client, mirrored as people expect to see a face. */}
+          <StreamVideo stream={camera.stream} className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
+          {!camera.stream && <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-white/60">{camera.want ? 'Waiting for the client’s camera…' : 'The client’s camera is off'}</div>}
+          {voice.videoOn && voice.selfView && (
+            <div className="absolute bottom-3 right-3 w-[30%] overflow-hidden rounded-xl border border-white/25 bg-black shadow-lg">
+              <StreamVideo stream={voice.selfView} className="aspect-[4/3] w-full -scale-x-100 object-cover" />
+            </div>
+          )}
+          {camera.status === 'live' && <span className="absolute left-3 top-3 rounded-full bg-ok px-2.5 py-0.5 text-xs font-bold text-white">Client live</span>}
+          {camera.stream && (
+            <div className="absolute right-3 top-3 flex overflow-hidden rounded-full bg-black/55 text-xs font-semibold text-white">
+              {(Object.keys(CAM_SIZES) as CamSize[]).map((k) => (
+                <button key={k} type="button" onClick={() => setSize(k)} className={`px-2.5 py-1 ${size === k ? 'bg-white text-ink' : 'hover:bg-white/20'}`}>
+                  {k}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      <div className="space-y-3 p-4">
+        {inCall ? (
+          <Button variant="danger" className="w-full" onClick={() => onCall(false)}>
+            <PhoneOff className="h-4 w-4" /> End video call
           </Button>
         ) : (
-          <Button size="sm" className="shrink-0 whitespace-nowrap" variant="secondary" onClick={() => onMic(true)} disabled={mic === 'starting'}>
-            <MicOff className="h-4 w-4" /> Turn on mic
+          <Button className="w-full" onClick={() => onCall(true)}>
+            <Video className="h-4 w-4" /> Start video call
           </Button>
         )}
-      </div>
-      <p className="mt-2 text-sm text-muted">{linkText}</p>
-      {voice.withRecordings && <p className="mt-1 text-sm text-muted">Recorded blocks play on the client’s device too.</p>}
-      {MIC_TEXT[mic] && <p className="mt-1 text-sm text-danger">{MIC_TEXT[mic]}</p>}
+        <div className="flex flex-wrap gap-1.5">
+          {chips.map(([label, on]) => (
+            <span key={label} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${on ? 'bg-ok-soft text-ok' : 'bg-sand text-muted'}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${on ? 'bg-ok' : 'bg-faint'}`} />
+              {label}
+            </span>
+          ))}
+        </div>
+        {note && <p className={`text-sm ${MIC_TEXT[mic] && note === MIC_TEXT[mic] ? 'text-danger' : 'text-muted'}`}>{note}</p>}
+        {inCall && <p className="text-xs text-muted">Use headphones so the console’s sound doesn’t echo back to the client.</p>}
 
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <span className="rs-label mb-0 min-w-0">Show your face while you speak</span>
-        {voice.videoOn ? (
-          <Button size="sm" className="shrink-0 whitespace-nowrap" variant="quiet" onClick={() => voice.setVideo(false)}>
-            <VideoOff className="h-4 w-4" /> Turn off
-          </Button>
-        ) : (
-          <Button size="sm" className="shrink-0 whitespace-nowrap" variant="secondary" onClick={() => voice.setVideo(true)}>
-            <Video className="h-4 w-4" /> Show me
-          </Button>
-        )}
-      </div>
-      {voice.videoOn && <SelfView stream={voice.selfView} />}
-      {!voice.videoOn && (
-        <p className="mt-1 text-xs text-muted">Holding to speak turns your camera on and shows your face to the client. Turn it off here to keep it off.</p>
-      )}
-      {voice.videoOn && (
-        <p className="mt-1 text-xs text-muted">
-          Your face pops up in the middle of the client’s screen while you hold to speak (or the mic is on). It goes
-          straight to their device and is not recorded.
-        </p>
-      )}
-      <p className="mt-2 text-xs text-muted">
-        {micOn
-          ? 'The client hears you live. Use headphones so they don’t hear the console’s sound twice.'
-          : 'Turn on the mic to speak to the client through their screen. Leave it off if you are talking on Zoom or Meet.'}{' '}
-        The sound goes straight to their device and is not recorded.
-      </p>
+        <details className="group border-t border-line pt-3">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+            <ChevronDown className="h-4 w-4 text-muted transition-transform group-open:rotate-180" /> Turn parts on or off
+          </summary>
+          <div className="mt-3 space-y-2.5">
+            <div className={row}>
+              <span>Your mic</span>
+              <Button size="sm" className={btn} variant={micOn ? 'quiet' : 'secondary'} onClick={() => onMic(!micOn)} disabled={mic === 'starting'}>
+                {micOn ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />} {micOn ? 'Turn off' : 'Turn on'}
+              </Button>
+            </div>
+            <div className={row}>
+              <span>Your camera</span>
+              <Button size="sm" className={btn} variant={voice.videoOn ? 'quiet' : 'secondary'} onClick={() => voice.setVideo(!voice.videoOn)}>
+                {voice.videoOn ? <VideoOff className="h-4 w-4" /> : <Video className="h-4 w-4" />} {voice.videoOn ? 'Turn off' : 'Turn on'}
+              </Button>
+            </div>
+            <div className={row}>
+              <span>Client’s camera</span>
+              <Button size="sm" className={btn} variant={camera.want ? 'quiet' : 'secondary'} onClick={() => onCamera(!camera.want)}>
+                {camera.want ? <VideoOff className="h-4 w-4" /> : <Video className="h-4 w-4" />} {camera.want ? 'Stop' : 'Ask'}
+              </Button>
+            </div>
+            <div className={row}>
+              <span>Client’s voice</span>
+              <Button size="sm" className={btn} variant={hear ? 'quiet' : 'secondary'} onClick={() => onHear(!hear)}>
+                {hear ? <EarOff className="h-4 w-4" /> : <Ear className="h-4 w-4" />} {hear ? 'Stop' : 'Hear them'}
+              </Button>
+            </div>
+            {!voice.videoOn && <p className="text-xs text-muted">Holding to speak turns your camera on and shows your face to the client.</p>}
+          </div>
+        </details>
 
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
-        <span className="rs-label mb-0 min-w-0">
-          Client’s voice {hear && links.clientMics > 0 && <span className="ml-1 rounded-full bg-ok px-2 py-0.5 text-white">you hear them</span>}
-        </span>
-        {hear ? (
-          <Button size="sm" className="shrink-0 whitespace-nowrap" variant="quiet" onClick={() => onHear(false)}>
-            <EarOff className="h-4 w-4" /> Stop
-          </Button>
-        ) : (
-          <Button size="sm" className="shrink-0 whitespace-nowrap" variant="secondary" onClick={() => onHear(true)}>
-            <Ear className="h-4 w-4" /> Ask to hear the client
-          </Button>
-        )}
+        {onSpeak && <SpeakToClient onSpeak={onSpeak} defaultLang={speakLang} />}
+        <p className="text-xs text-faint">Straight between the two devices. Nothing is recorded.</p>
       </div>
-      <p className="mt-2 text-sm text-muted">
-        {!hear
-          ? 'Hear the client through their own device, so you need no Zoom or Meet. They allow it with a tap and can turn it off any time.'
-          : links.clientMics > 0
-            ? 'You hear the client live. Nothing is recorded.'
-            : links.connected
-              ? 'Waiting for the client to allow the microphone on their device (or they chose “Not now”).'
-              : 'Waiting for the client’s device to connect.'}
-      </p>
-
-      {onSpeak && <SpeakToClient onSpeak={onSpeak} defaultLang={speakLang} />}
     </div>
   )
 }
@@ -210,22 +257,10 @@ function SpeakToClient({ onSpeak, defaultLang }: { onSpeak: (text: string, lang:
     setText('')
   }
   return (
-    <div className="mt-3 border-t border-line pt-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="rs-label mb-0 min-w-0">Type to speak to the client</span>
-        <select
-          className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold"
-          value={lang}
-          onChange={(e) => setLang(e.target.value as VoiceLanguage)}
-          aria-label="Language"
-        >
-          {SPEAK_LANGUAGES.map((l) => (
-            <option key={l.code} value={l.code}>
-              {l.label}
-            </option>
-          ))}
-        </select>
-      </div>
+    <details className="group border-t border-line pt-3">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        <ChevronDown className="h-4 w-4 text-muted transition-transform group-open:rotate-180" /> Type a line to read aloud
+      </summary>
       <div className="mt-2 flex flex-col gap-2">
         <textarea
           className="rs-field min-h-[72px] w-full resize-none"
@@ -240,11 +275,24 @@ function SpeakToClient({ onSpeak, defaultLang }: { onSpeak: (text: string, lang:
             }
           }}
         />
-        <Button size="sm" variant="secondary" className="self-end whitespace-nowrap" onClick={send} disabled={!text.trim()}>
-          <Send className="h-4 w-4" /> Speak
-        </Button>
+        <div className="flex items-center justify-end gap-2">
+          <select
+            className="rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-semibold"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as VoiceLanguage)}
+            aria-label="Language"
+          >
+            {SPEAK_LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+          <Button size="sm" variant="secondary" className="whitespace-nowrap" onClick={send} disabled={!text.trim()}>
+            <Send className="h-4 w-4" /> Speak
+          </Button>
+        </div>
       </div>
-      <p className="mt-1 text-xs text-muted">Read by the computer on the client’s screen. Enter sends; Shift+Enter makes a new line.</p>
-    </div>
+    </details>
   )
 }

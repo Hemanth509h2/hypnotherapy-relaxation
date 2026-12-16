@@ -59,3 +59,18 @@ export function ClientScreenLink({ compact = false }: { compact?: boolean }) {
     </div>
   )
 }
+
+/** Whether a client screen is open, with a button to open one here when none is. */
+export function ScreenStatus({ open }: { open: boolean }) {
+  if (open)
+    return (
+      <span className="flex items-center gap-1.5 text-sm text-ok">
+        <span className="h-2 w-2 rounded-full bg-ok" /> Client screen open
+      </span>
+    )
+  return (
+    <Button size="sm" variant="secondary" onClick={() => openScreenWindow()} title="No client screen is open yet">
+      <span className="h-2 w-2 rounded-full bg-faint" /> <MonitorUp className="h-4 w-4" /> Open client screen
+    </Button>
+  )
+}

@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react'
+import { ChevronDown, Loader2 } from 'lucide-react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'quiet'
@@ -108,5 +108,20 @@ export function SectionHead({ title, sub, actions }: { title: ReactNode; sub?: R
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
+  )
+}
+
+/** A card that folds away: closed by default, one click to open. What it holds
+    stays mounted while closed, so its state (a running teleprompter, say) lives on. */
+export function Fold({ title, aside, open = false, children }: { title: ReactNode; aside?: ReactNode; open?: boolean; children: ReactNode }) {
+  return (
+    <details open={open} className="rs-card group">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 font-semibold [&::-webkit-details-marker]:hidden">
+        <ChevronDown className="h-4 w-4 flex-none text-muted transition-transform group-open:rotate-180" />
+        <span className="mr-auto">{title}</span>
+        {aside && <span className="text-right text-xs font-semibold text-muted">{aside}</span>}
+      </summary>
+      <div className="px-5 pb-5">{children}</div>
+    </details>
   )
 }

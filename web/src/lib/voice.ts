@@ -10,8 +10,8 @@
 
    The nature sound is not sent: the client's device already makes it. A screen on
    the therapist's own computer never takes part (it would echo in the room).
-   Like the camera, a few strict networks cannot connect without a TURN server. */
-import { gathered, ICE, randomId } from './camera'
+   Like the camera, it relays through Cloudflare's TURN when the server has a key. */
+import { gathered, iceConfig, randomId } from './camera'
 import type { VoiceMsg } from './screenChannel'
 
 const MAX_PEERS = 4
@@ -54,6 +54,8 @@ export class ConsoleVoice {
   private video: MediaStream | null = null
   private failed = false
   private hear = false
+  /** Bumped by close(), so a connection set up during it is dropped. */
+  private epoch = 0
 
   constructor(
     private send: (m: VoiceMsg) => void,
@@ -125,9 +127,12 @@ export class ConsoleVoice {
       return
     }
     if (m.sdp?.type !== 'offer') return
+    const epoch = this.epoch
+    const cfg = await iceConfig()
+    if (epoch !== this.epoch) return
     this.drop(id)
     while (this.peers.size >= MAX_PEERS) this.drop(this.peers.keys().next().value!)
-    const pc = new RTCPeerConnection(ICE)
+    const pc = new RTCPeerConnection(cfg)
     const peer: Peer = { pc, mic: false, el: null }
     this.peers.set(id, peer)
     this.report()
@@ -240,6 +245,7 @@ export class ConsoleVoice {
   }
 
   close() {
+    this.epoch++
     for (const id of [...this.peers.keys()]) this.drop(id)
     for (const t of this.mic?.getTracks() ?? []) t.stop()
     for (const t of this.video?.getTracks() ?? []) t.stop()
@@ -272,6 +278,7 @@ export class ClientVoice {
   private meterTimer: ReturnType<typeof setInterval> | undefined
   private lastVoiceAt = 0
   private speaking = false
+  private gen = 0
 
   constructor(
     private send: (m: VoiceMsg) => void,
@@ -342,9 +349,12 @@ export class ClientVoice {
 
   /** (Re)connect to the console: ask for its voice, and offer the client's mic. */
   async start() {
+    const my = ++this.gen
+    const cfg = await iceConfig()
+    if (my !== this.gen) return // stopped, or started again, while waiting
     clearTimeout(this.retryTimer)
     this.closePc(true)
-    const pc = new RTCPeerConnection(ICE)
+    const pc = new RTCPeerConnection(cfg)
     this.pc = pc
     this.id = randomId()
     pc.addTransceiver('audio', { direction: 'recvonly' }) // recorded voice
@@ -475,6 +485,7 @@ export class ClientVoice {
   }
 
   stop(tell = true) {
+    this.gen++
     clearTimeout(this.retryTimer)
     this.retries = 0
     this.closePc(tell)

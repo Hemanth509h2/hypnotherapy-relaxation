@@ -50,6 +50,35 @@ app.get('/time', (c) => {
   c.header('Cache-Control', 'no-store')
   return c.json({ now: Date.now() })
 })
+// Where the console and client devices find each other for video and voice. With a
+// TURN key, short-lived relay credentials are added, so devices on different or
+// strict networks (mobile data, offices) still connect.
+type IceServer = { urls: string | string[]; username?: string; credential?: string }
+const STUN: IceServer[] = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }]
+app.get('/ice', async (c) => {
+  c.header('Cache-Control', 'no-store')
+  const { TURN_KEY_ID: id, TURN_KEY_API_TOKEN: token } = c.env
+  if (!id || !token) return c.json({ iceServers: STUN, relay: false })
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ttl: 6 * 3600 }),
+    })
+    if (!r.ok) throw new Error(`TURN credentials: ${r.status}`)
+    const body = (await r.json()) as { iceServers?: IceServer | IceServer[] }
+    const list = Array.isArray(body.iceServers) ? body.iceServers : body.iceServers ? [body.iceServers] : []
+    // Browsers wait a long time on port 53 and gain nothing from it: leave it out.
+    const iceServers = list
+      .map((s) => ({ ...s, urls: ([] as string[]).concat(s.urls).filter((u) => !/:53(\?|$)/.test(u)) }))
+      .filter((s) => s.urls.length)
+    if (!iceServers.length) throw new Error('TURN credentials: empty')
+    return c.json({ iceServers, relay: true })
+  } catch (e) {
+    console.error(e)
+    return c.json({ iceServers: STUN, relay: false })
+  }
+})
 app.get('/me', async (c) => {
   const me = await practiceTherapist(c.get('db'), c.env.THERAPIST_NAME)
   return c.json({ me: { ...me, publicUrl: (c.env.PUBLIC_URL || '').replace(/\/$/, '') } })

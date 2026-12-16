@@ -14,6 +14,8 @@
   // Client-screen rooms (one per /screen/<code> link). SQLite-backed: available on the Free plan.
   "durable_objects": { "bindings": [{ "name": "SCREEN", "class_name": "ScreenRoom" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ScreenRoom"] }],
-  // Secrets (set with `npx wrangler secret put NAME`): DATABASE_URL
+  // Secrets (set with `npx wrangler secret put NAME`): DATABASE_URL, and optionally
+  // TURN_KEY_ID + TURN_KEY_API_TOKEN (a Cloudflare Realtime TURN key: video and voice
+  // then relay through Cloudflare when two devices cannot connect directly).
   "observability": { "enabled": true }
 }

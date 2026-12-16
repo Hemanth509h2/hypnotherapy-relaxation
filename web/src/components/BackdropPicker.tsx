@@ -68,7 +68,7 @@ export function BackdropPicker({
         onClick={() => setAdvanced((a) => !a)}
         className="flex items-center gap-1 text-xs font-semibold text-muted hover:text-ink"
       >
-        <ChevronDown className={`h-4 w-4 transition-transform ${advanced ? 'rotate-180' : ''}`} /> Advanced
+        <ChevronDown className={`h-4 w-4 transition-transform ${advanced ? 'rotate-180' : ''}`} /> Other options
       </button>
 
       {advanced && (

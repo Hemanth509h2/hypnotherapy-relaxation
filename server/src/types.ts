@@ -11,6 +11,11 @@ export interface Env {
   AUDIO: KVNamespace
   /** Relays the therapist console to client screens on other devices. */
   SCREEN: DurableObjectNamespace
+  /** Optional: a Cloudflare Realtime TURN key (id and API token, set as secrets). With
+      it, video and voice relay through Cloudflare when two devices cannot connect
+      directly; without it they use STUN only. */
+  TURN_KEY_ID?: string
+  TURN_KEY_API_TOKEN?: string
 }
 
 export interface Me {
